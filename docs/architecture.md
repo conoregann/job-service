@@ -7,7 +7,7 @@ flowchart LR
     client[Client app] -->|submit job| api
     visitor[Visitor or operator] --> admin
     subgraph vm[One Google Cloud machine]
-        caddy[Caddy, HTTPS]
+        tunnel[Cloudflare Tunnel]
         subgraph app[Go program]
             api[API]
             admin[Admin page]
@@ -25,7 +25,7 @@ flowchart LR
     db -.nightly backup.-> storage[Cloud Storage]
 ```
 
-Caddy sits in front of the API and admin page. It is drawn separately to keep the diagram readable.
+Requests from the internet reach the API and admin page through Cloudflare, which handles HTTPS, and then the tunnel. It is drawn separately to keep the diagram readable.
 
 ## Parts
 
@@ -89,6 +89,7 @@ sequenceDiagram
 ```text
 cmd/job-service/       starts the program
 cmd/fake-handler/      a handler that fails on request, for local use
+deploy/                what runs on the server, and how to release it
 infra/                 Google Cloud setup, in Terraform
 internal/fakehandler/  the same handler, for tests
 internal/handler/      signs and sends jobs, and reads the replies

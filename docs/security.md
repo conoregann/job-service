@@ -34,7 +34,7 @@ The service accepts requests from the internet and makes requests to other syste
 ## Secrets
 
 - Never commit secrets. `.env` is ignored, and `.env.example` holds local placeholders only.
-- Production secrets live in Secret Manager. Terraform creates the empty containers, and values are added by hand so they never reach Terraform's state file.
+- Production secrets live together in one Secret Manager secret, `job-service-settings`. Terraform creates it empty, and the values are added by hand so they never reach Terraform's state file.
 - Rotate signing secrets by letting handlers accept the old and new secret for a short time.
 - Never log authorisation headers, signatures, payloads or full handler responses.
 
@@ -63,7 +63,7 @@ Gemini's free tier may use submitted content to improve Google's products. Only 
 ## Before going public
 
 - [ ] Search the whole Git history for secrets
-- [ ] Confirm that only ports 80 and 443 answer from outside
+- [ ] Confirm that no port on the server answers from outside, and that the tunnel exposes only the API and admin page
 - [ ] Try another client's job ID, an altered signature and an old timestamp
 - [ ] Submit `<script>` in every field shown on the admin page
 - [ ] Confirm that logs contain no keys or payloads

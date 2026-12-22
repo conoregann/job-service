@@ -10,9 +10,9 @@ This is the plan for milestone 4, which is in progress. The server, its network,
 |---|---|
 | Machine | `e2-micro` in `us-east1`, the eligible region closest to Ireland |
 | System | Debian 13 with Debian's own Docker and Compose packages |
-| Containers | Caddy, the job service, PostgreSQL, the sample-job generator and Grafana Alloy |
+| Containers | The job service, PostgreSQL, the fake handler, Cloudflare Tunnel, the sample-job generator and Grafana Alloy |
 | Disk | 30 GB standard persistent disk |
-| Address | A subdomain, with HTTPS certificates managed by Caddy |
+| Address | `jobs.conor.studio`. Cloudflare handles HTTPS and passes requests through the tunnel |
 
 ### Memory
 
@@ -24,11 +24,12 @@ The machine has 964 MB. The first figure was measured on 22 December 2026 with n
 | PostgreSQL | 200 MB |
 | Grafana Alloy | 150 MB |
 | Job service | 100 MB |
-| Caddy | 50 MB |
+| Cloudflare Tunnel | 50 MB |
+| Fake handler | 10 MB |
 | Sample-job generator | 30 MB |
-| **Total** | **994 MB** |
+| **Total** | **1,004 MB** |
 
-That is slightly more than the machine has, so something must shrink or go. Google's own background agents and Caddy, which the tunnel may replace, are the first to look at. Set a memory limit on each container, add 1 GB of swap for short peaks, and keep PostgreSQL's connections to about 15. If it doesn't fit, replace Alloy first, as it is the largest optional part.
+That is slightly more than the machine has. The estimates look high, though: in a short local test, PostgreSQL used 45 MB, the job service 13 MB and the fake handler 5 MB. Measure them on the server under load before cutting anything. Set a memory limit on each container, add 1 GB of swap for short peaks, and keep PostgreSQL's connections to about 15. If it doesn't fit, replace Alloy first, as it is the largest optional part.
 
 ### Processor
 
@@ -44,7 +45,7 @@ Checked against the providers' pages on **21 December 2026**. Check again before
 | Disk | 30 GB standard | 30 GB |
 | Outgoing traffic | 1 GB from North America | Well below 1 GB, to be measured |
 | Artifact Registry | 0.5 GB | Three newest images |
-| Secret Manager | 6 active versions, 10,000 reads | 2–3 versions |
+| Secret Manager | 6 active versions, 10,000 reads | One, or two while changing it |
 | Cloud Storage | 5 GB in the same regions | 14 backups |
 | [Grafana Cloud](https://grafana.com/pricing/) | 10,000 active series, kept for 14 days | A few hundred series |
 | [Public IPv4 address](https://cloud.google.com/vpc/network-pricing) | **One hour only** | All month. See below |

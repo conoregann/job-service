@@ -32,7 +32,7 @@ resource "google_compute_firewall" "ssh" {
   }
 }
 
-# Has no permissions yet.
+# Its permissions are in release.tf.
 resource "google_service_account" "server" {
   account_id   = "job-service-server"
   display_name = "Server"
