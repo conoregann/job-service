@@ -116,7 +116,7 @@ flowchart LR
 | **Protection** | The machine can add backups, but not read, change or remove them |
 | **Target** | Lose at most 24 hours of data, and restore within 1 hour |
 
-A backup counts only once it has been restored. In a local test on 22 December 2026, 50,000 finished jobs made a 1.8 MB backup and were restored in about a second, with the same contents. Milestone 4 includes a timed restore to an empty machine.
+A backup counts only once it has been restored. In a local test on 22 December 2026, 50,000 finished jobs made a 1.8 MB backup and were restored in about a second, with the same contents. The same day, a restore on the server took 29 seconds with only a handful of jobs. Most of that was probably spent letting a 40-second job finish. That job was running when the backup was made, so it ran again afterwards, as expected. A restore to an empty machine still has to be timed.
 
 **After a restore,** some jobs that had already finished will appear unfinished and run again. Handlers will recognise them by job ID.
 
