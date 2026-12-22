@@ -71,7 +71,8 @@ func run() error {
 		defer close(workersDone)
 		worker.Run(ctx, jobs, handlers.Call, workerCount, idleInterval)
 	}()
-	// Runs before the pool closes, so that workers can save their results.
+	// Runs before the pool closes, so that workers can save their results. They
+	// stop within 40 seconds.
 	defer func() {
 		stop()
 		<-workersDone

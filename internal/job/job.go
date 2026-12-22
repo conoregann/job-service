@@ -47,6 +47,7 @@ type Result struct {
 	Error      string // short reason for a failure, or empty if the job succeeded
 	HTTPStatus int    // what the handler returned, or 0 if it didn't answer
 	Permanent  bool   // trying again wouldn't help
+	Released   bool   // the service stopped before the handler answered
 	RetryIn    time.Duration
 }
 

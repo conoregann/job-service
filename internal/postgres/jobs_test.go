@@ -204,6 +204,7 @@ func TestFinish(t *testing.T) {
 		{"success", job.Result{HTTPStatus: 200}, job.Succeeded, "succeeded 200"},
 		{"failure", job.Result{HTTPStatus: 503, Error: "down", RetryIn: time.Hour}, job.Queued, "failed 503 down"},
 		{"no answer", job.Result{Error: "no answer", RetryIn: time.Hour}, job.Queued, "failed no answer"},
+		{"released", job.Result{Error: "stopped", Released: true, RetryIn: time.Hour}, job.Queued, "released stopped"},
 		{"permanent failure", job.Result{HTTPStatus: 422, Error: "bad", Permanent: true}, job.Dead, "failed 422 bad"},
 	}
 	jobs, pool := newJobs(t, 100)

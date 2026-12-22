@@ -39,17 +39,19 @@ Eight attempts cover an outage of roughly 10 to 20 minutes. Longer outages leave
 
 If the handler sends `Retry-After`, the longer of the two waits is used.
 
-An expired claim uses up an attempt, and its job is due again at once. Otherwise, a job that crashes its worker would be retried forever.
+A released attempt counts towards the eight, because the handler may have done the work.
+
+An expired claim also uses up an attempt, and its job is due again at once. Otherwise, a job that crashes its worker would be retried forever.
 
 ## Stopping cleanly
 
-1. Report "not ready" and stop claiming jobs.
-2. Stop accepting requests, and finish the ones in progress.
+1. Stop claiming jobs. A claim already sent to the database is still used, because it may have been saved.
+2. At the same time, stop accepting connections, and give requests in progress up to 10 seconds. Health checks fail from here on.
 3. Give running handlers up to 30 seconds.
 4. Return any that are left to the queue with a normal retry delay, marking the attempt `released`.
 5. Close the database connection and exit.
 
-Docker must wait longer than this before forcing a stop, so its limit is 45 seconds. If it is forced anyway, the leases expire and recovery takes over.
+Saving results can take up to 10 seconds more, so stopping takes at most about 40 seconds. Docker must wait longer than this before forcing a stop, so its limit will be 45 seconds. If it is forced anyway, the leases expire and recovery takes over.
 
 ## What happens when things fail
 

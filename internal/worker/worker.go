@@ -18,6 +18,11 @@ const (
 	// finishes or gives up before its job can be taken over.
 	lease = handlerTimeout + 30*time.Second
 
+	// When stopping, running handlers get stopTimeout to finish. Results then
+	// get saveTimeout, so stopping always ends.
+	stopTimeout = 30 * time.Second
+	saveTimeout = 10 * time.Second
+
 	recoveryInterval = 5 * time.Second
 	queryTimeout     = 5 * time.Second
 	maxErrorDelay    = 10 * time.Second
@@ -36,33 +41,49 @@ type Store interface {
 // Handler does the work of one job.
 type Handler func(context.Context, job.Job) job.Result
 
-// Run starts count workers and the recovery loop. It returns once ctx is
-// cancelled and every worker has finished its current job. Idle workers look
-// for a job every interval.
+// Run starts count workers and the recovery loop. Idle workers look for a job
+// every interval. When ctx is cancelled, workers claim nothing more and have
+// stopTimeout to finish. Jobs still running then go back to the queue.
 func Run(ctx context.Context, store Store, handle Handler, count int, interval time.Duration) {
+	handleCtx, cancelHandle := outlive(ctx, stopTimeout)
+	defer cancelHandle()
+	saveCtx, cancelSave := outlive(ctx, stopTimeout+saveTimeout)
+	defer cancelSave()
+
 	var running sync.WaitGroup
 	for range count {
-		running.Go(func() { loop(ctx, store, handle, interval) })
+		running.Go(func() { loop(ctx, handleCtx, saveCtx, store, handle, interval) })
 	}
 	running.Go(func() { recoverLoop(ctx, store) })
 	running.Wait()
 }
 
-func loop(ctx context.Context, store Store, handle Handler, interval time.Duration) {
+// outlive returns a context that is cancelled d after ctx is.
+func outlive(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	later, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	context.AfterFunc(ctx, func() {
+		wait(later, d)
+		cancel()
+	})
+	return later, cancel
+}
+
+func loop(ctx, handleCtx, saveCtx context.Context, store Store, handle Handler, interval time.Duration) {
 	errorDelay := interval
 	for ctx.Err() == nil {
-		// Not cancelled with ctx, so a job that has started can finish. It
-		// starts before the claim, so it always ends before the lease does.
-		leaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lease)
-		claimed, err := claim(ctx, store)
+		// This starts before the claim, so it always ends before the lease does.
+		leaseCtx, cancel := context.WithTimeout(saveCtx, lease)
+		// Not cancelled with ctx. The database could have saved the claim
+		// already, and the job would then wait for its lease to end.
+		claimed, err := claim(leaseCtx, store)
 		switch {
 		case err == nil:
 			errorDelay = interval
-			work(leaseCtx, store, handle, claimed)
+			work(handleCtx, leaseCtx, store, handle, claimed)
 		case errors.Is(err, job.ErrNoneDue):
 			errorDelay = interval
 			wait(ctx, interval)
-		case ctx.Err() == nil:
+		default:
 			slog.Error("claim failed", "error", err)
 			wait(ctx, errorDelay)
 			errorDelay = min(errorDelay*2, maxErrorDelay)
@@ -77,16 +98,19 @@ func claim(ctx context.Context, store Store) (job.Job, error) {
 	return store.Claim(ctx, lease)
 }
 
-func work(ctx context.Context, store Store, handle Handler, claimed job.Job) {
-	handlerCtx, cancel := context.WithTimeout(ctx, handlerTimeout)
+func work(handleCtx, leaseCtx context.Context, store Store, handle Handler, claimed job.Job) {
+	handlerCtx, cancel := context.WithTimeout(handleCtx, handlerTimeout)
 	result := handle(handlerCtx, claimed)
+	if result.Error != "" && result.HTTPStatus == 0 && errors.Is(handlerCtx.Err(), context.Canceled) {
+		result = job.Result{Error: "service stopped", Released: true}
+	}
 	cancel()
 	if result.Error != "" {
 		result.RetryIn = max(result.RetryIn, retryDelay(claimed.Attempts))
 	}
 
 	log := slog.With("job_id", claimed.ID, "kind", claimed.Kind, "attempt", claimed.Attempts)
-	status, err := save(ctx, store, claimed, result)
+	status, err := save(leaseCtx, store, claimed, result)
 	if err != nil {
 		log.Error("result not saved", "error", err)
 		return
@@ -95,7 +119,7 @@ func work(ctx context.Context, store Store, handle Handler, claimed job.Job) {
 	log.Info("attempt finished", "status", status, "http_status", result.HTTPStatus)
 }
 
-// save keeps trying until the lease ends, so that a short database problem
+// save keeps trying until ctx ends, so that a short database problem
 // doesn't cause finished work to be repeated.
 func save(ctx context.Context, store Store, claimed job.Job, result job.Result) (job.Status, error) {
 	for delay := time.Second; ; delay = min(delay*2, maxErrorDelay) {
