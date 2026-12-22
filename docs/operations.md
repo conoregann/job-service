@@ -1,0 +1,109 @@
+# Operations
+
+How to tell whether the service is healthy, and what to do when it isn't. The commands will be added in milestone 4, once there is something to run them on.
+
+## Measurements
+
+| Metric | Type | Answers |
+|---|---|---|
+| `jobs_submitted_total{kind}` | Counter | Is work arriving? |
+| `job_attempts_total{kind,outcome}` | Counter | Are attempts working? |
+| `jobs_finished_total{kind,status}` | Counter | How do jobs end? |
+| `job_start_delay_seconds` | Histogram | Do jobs start on time? |
+| `job_handler_duration_seconds{kind}` | Histogram | Are handlers slow? |
+| `jobs_overdue_oldest_seconds` | Gauge | Is the queue stuck now? |
+| `jobs_current{status}` | Gauge | How much is waiting, running or dead? |
+| `workers_busy`, `workers_total` | Gauge | Do we need more workers? |
+| `http_request_duration_seconds{route,code}` | Histogram | Is the API healthy? |
+| `backup_last_success_timestamp_seconds` | Gauge | Is the backup recent? |
+
+**Never use a job ID, client-supplied text or an error message as a label.** Each new value creates another series, and the free plan has a limit.
+
+Grafana's free plan keeps metrics for 14 days, which is shorter than the 30-day target period. The target is therefore calculated from `job_attempts` in the database.
+
+## Logs
+
+JSON to standard output, limited in size by Docker. Each line about a job includes `job_id`, `attempt` and `kind`, so its story can be followed. Payloads and secrets are never logged.
+
+## Alerts
+
+An alert should mean "a person needs to do something". Everything else belongs on a dashboard.
+
+| Alert | When | First thing to check |
+|---|---|---|
+| **Service unreachable** | External check fails for 5 minutes | Is the machine running? |
+| **No metrics** | None for 10 minutes | Is the machine or only Alloy down? |
+| **Queue stuck** | Oldest overdue job is over 60 seconds for 5 minutes | Are workers busy, or stopped? |
+| **Many failures** | Over 50% of attempts fail for 15 minutes, with at least 10 attempts | Which kind, and what error? |
+| **New dead job** | Any dead job that isn't a planned sample failure | Its attempts and last error |
+| **Backup late** | None for 26 hours | Backup log and storage access |
+| **Disk filling** | Over 80% used | Database size, logs and images |
+
+Test each alert once by causing the problem.
+
+## Dashboard
+
+One screen, top to bottom: **is it healthy** (start delay, oldest overdue job, dead jobs), **what is happening** (submitted, finished, attempts by result) and **why** (handler time, busy workers, memory, processor and disk).
+
+## Runbooks
+
+### The queue is stuck
+
+1. Look at busy workers. If all are busy, look at handler times: a slow handler is holding them.
+2. If none are busy, check the service log for database errors.
+3. If neither explains it, save the logs, then restart the service. A clean stop returns running jobs.
+
+### Many jobs are failing
+
+1. Group recent failures by kind and error.
+2. If one handler is failing, check that system first. Jobs will keep retrying for 10 to 20 minutes.
+3. Fix the cause, **then** retry the dead jobs. Retrying first only uses more attempts.
+
+### The database is down
+
+1. Check whether the disk is full, or the container ran out of memory.
+2. Free space by removing old images or logs. **Never delete PostgreSQL's own files.**
+3. Start it again. Workers reconnect without help.
+4. If the data is damaged, stop the service, keep a copy of the disk, then restore the latest backup.
+
+### The machine is gone
+
+1. Create it again with Terraform.
+2. Restore the latest backup before starting the service.
+3. Point the address at the new machine, and run the checks after a release.
+4. Record how long it took, and which jobs were lost.
+
+### A release went wrong
+
+1. Start the previous image.
+2. Check readiness, then submit a test job.
+3. Fix the problem through a normal change. Don't edit the machine by hand.
+
+## After every release
+
+- [ ] `/readyz` answers from outside
+- [ ] A sample job succeeds
+- [ ] The oldest overdue job is under five seconds
+- [ ] No new kinds of error in the log
+
+## Incident report
+
+Write one for any failure that breaks a promise in [reliability](reliability.md), and for at least one planned failure in milestone 7.
+
+```markdown
+# <What went wrong>, <date>
+
+**Impact:** who or what was affected, and for how long
+**Noticed by:** an alert, or a person, and how long that took
+
+## Timeline
+Times in UTC.
+
+## Cause
+What happened, and why the design allowed it.
+
+## What went well, and what didn't
+
+## Changes
+What was changed, and how we know it works.
+```

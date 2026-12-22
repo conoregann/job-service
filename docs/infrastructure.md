@@ -1,0 +1,121 @@
+# Infrastructure
+
+Everything runs on one small Google Cloud machine. That is cheap and easy to understand, and it means a machine failure stops the service. This is a deliberate choice for a small project.
+
+Nothing here exists yet. It is the plan for milestone 4.
+
+## What runs where
+
+| Piece | Choice |
+|---|---|
+| Machine | `e2-micro` in `us-east1`, the eligible region closest to Ireland |
+| System | Debian with Docker Compose |
+| Containers | Caddy, the job service, PostgreSQL, the sample-job generator and Grafana Alloy |
+| Disk | 30 GB standard persistent disk |
+| Address | A subdomain, with HTTPS certificates managed by Caddy |
+
+### Memory
+
+The machine has 1 GB. These are **estimates** to check in milestone 4.
+
+| Use | Estimate |
+|---|---:|
+| System and Docker | 300 MB |
+| PostgreSQL | 200 MB |
+| Grafana Alloy | 150 MB |
+| Job service | 100 MB |
+| Caddy | 50 MB |
+| Sample-job generator | 30 MB |
+| **Total** | **830 MB** |
+
+That leaves little room. Set a memory limit on each container, add 1 GB of swap for short peaks, and keep PostgreSQL's connections to about 15. If it doesn't fit, replace Alloy first, as it is the largest optional part.
+
+### Processor
+
+An `e2-micro` can use two processors in bursts of about 30 seconds, but sustains only **a quarter of one**. Short tests will therefore look better than reality, so load tests must run for at least 10 minutes.
+
+## Free limits
+
+Checked against the providers' pages on **21 December 2026**. Check again before creating anything.
+
+| Service | Free each month | Planned use |
+|---|---|---|
+| [Compute Engine](https://cloud.google.com/free/docs/free-cloud-features) | One `e2-micro` in `us-west1`, `us-central1` or `us-east1` | One |
+| Disk | 30 GB standard | 30 GB |
+| Outgoing traffic | 1 GB from North America | Well below 1 GB, to be measured |
+| Artifact Registry | 0.5 GB | Three newest images |
+| Secret Manager | 6 active versions, 10,000 reads | 2–3 versions |
+| Cloud Storage | 5 GB in the same regions | 14 backups |
+| [Grafana Cloud](https://grafana.com/pricing/) | 10,000 active series, kept for 14 days | A few hundred series |
+| [Public IPv4 address](https://cloud.google.com/vpc/network-pricing) | **One hour only** | All month. See below |
+
+### The public address
+
+Google charges $0.005 an hour for a public IPv4 address in use, which is **about $3.65 a month**. The free machine allowance doesn't mention an exception. The machine needs a route to the internet to receive jobs and to call handlers.
+
+| Option | Cost | Trade-off |
+|---|---|---|
+| **A. Pay for the address** | About $3.65 a month | Simple and conventional |
+| **B. IPv6 only, with Cloudflare Tunnel for visitors** | Expected $0, not confirmed | Every service it calls must support IPv6. More parts to run |
+| **C. No public address, with Google's NAT for outgoing traffic** | More than A | Better isolation, but no saving |
+
+**Open decision.** Try B for no more than half a day at the start of milestone 4. If a handler, Grafana or image download fails over IPv6, use A. Nothing is charged before then.
+
+### Avoiding other charges
+
+- Budget alerts at €1 and €5. **They warn, but don't stop spending.**
+- Automatic deletion of old images and of backups older than 14 days.
+- No load balancer, managed database, Cloud NAT or snapshots.
+- Check the billing report by service after one day, one week and each month.
+
+## Terraform
+
+Terraform manages the machine, disk, network, firewall, identities, image store, secret containers, backup bucket and budget alert.
+
+- State is kept in a separate, versioned storage bucket. That bucket is created once by hand, as Terraform can't store state in a bucket that doesn't exist yet.
+- CI checks formatting and validity. Changes are planned and applied by a person at first.
+- The disk and backup bucket are protected from accidental deletion.
+- Use one folder and no modules. There is only one environment.
+
+## Deployment
+
+```mermaid
+flowchart LR
+    merge[Merge to main] --> test[Tests]
+    test --> build[Build image]
+    build --> push[Artifact Registry]
+    push --> migrate[Migrate database]
+    migrate --> swap[Replace container]
+    swap --> check{Ready?}
+    check -->|yes| done[Done]
+    check -->|no| undo[Start previous image]
+```
+
+- Images are named after the commit, so what is running is always known.
+- GitHub signs in with Workload Identity Federation: short-lived access and no stored key.
+- Replacing the only container causes **a short interruption, usually a few seconds**. If handlers are still running, it can take up to 45 seconds. Clients retry with the same key, so no job is lost.
+- Undoing a release restores the previous program, not the database. Migrations must therefore work with both versions.
+
+## Backups
+
+| | |
+|---|---|
+| **What** | Compressed `pg_dump`, every night |
+| **Where** | Cloud Storage, in the same region |
+| **Kept** | 14 days |
+| **Protection** | The machine can add backups, but not change or remove them |
+| **Target** | Lose at most 24 hours of data, and restore within 1 hour |
+
+A backup counts only once it has been restored. Milestone 4 includes a timed restore to an empty machine.
+
+**After a restore,** some jobs that had already finished will appear unfinished and run again. Handlers will recognise them by job ID.
+
+## Environments
+
+| | Local | CI | Production |
+|---|---|---|---|
+| Database | Docker Compose | Service container | Docker Compose |
+| Handlers | Fake | Fake | Fake and Email to Order |
+| Secrets | `.env` placeholders | Test values | Secret Manager |
+
+There is no staging environment. It would need a second machine, which isn't free. Tests, a readiness check and quick rollback cover part of that gap.
