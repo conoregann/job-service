@@ -1,0 +1,43 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: jobs
+          POSTGRES_PASSWORD: jobs
+          POSTGRES_DB: jobs
+        ports:
+          - 5440:5432
+        options: >-
+          --health-cmd "pg_isready -U jobs"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy -diff
+      - run: make check
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: Start and stop the program
+        env:
+          DATABASE_URL: postgres://jobs:jobs@localhost:5440/jobs?sslmode=disable
+          LISTEN_ADDR: localhost:8090
+        run: |
+          go build -o bin/job-service ./cmd/job-service
+          ./bin/job-service & pid=$!
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused http://localhost:8090/readyz
+          kill -TERM $pid
+          wait $pid
