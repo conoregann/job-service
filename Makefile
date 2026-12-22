@@ -2,10 +2,11 @@
 
 DATABASE_URL ?= postgres://jobs:jobs@localhost:5440/jobs?sslmode=disable
 LISTEN_ADDR ?= localhost:8090
+API_KEYS ?= local:ed5a18fb8f807f996d649e379d3f35f39c543a91bdbf88c492f2ebd10d4df86c
 TEST_DATABASE_URL ?= $(DATABASE_URL)
-export DATABASE_URL LISTEN_ADDR TEST_DATABASE_URL
+export DATABASE_URL LISTEN_ADDR API_KEYS TEST_DATABASE_URL
 
-.PHONY: db run test check
+.PHONY: db run test test-claim check
 
 db:
 	docker compose up --detach --wait postgres
@@ -15,6 +16,10 @@ run:
 
 test:
 	go test -race ./...
+
+# Repeats the claim tests, because a race can pass by luck.
+test-claim:
+	go test -race -run TestClaim -count=50 -failfast ./internal/postgres
 
 check:
 	test -z "$$(gofmt -l .)"

@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** milestone 0, the foundation. Nothing accepts or runs jobs yet.
+**Now:** milestone 1. Jobs can be submitted and read, but not claimed, so none run yet.
 
 Work on one milestone at a time, on its own branch. A milestone is finished when its "done when" line has been **shown**, and the documents match the code.
 
@@ -16,14 +16,16 @@ Work on one milestone at a time, on its own branch. A milestone is finished when
 
 ## 1. Submit, claim and complete
 
-- [ ] API keys and clients
-- [ ] Submit a job, with safe repeats
-- [ ] Read a job
+- [x] API keys and clients
+- [x] Submit a job, with safe repeats
+- [x] Read a job
 - [ ] Claim query, starting from a failing concurrency test
-- [ ] Worker loop with a stub handler
-- [ ] Limit on unfinished jobs
+- [x] Worker loop with a stub handler
+- [x] Limit on unfinished jobs
 
-**Done when:** 20 workers claim 1,000 jobs exactly once each, 50 times in a row.
+**Done when:** 20 workers claim 1,000 jobs exactly once each, 50 times in a row (`make test-claim`).
+
+Until milestone 2, a failed job becomes dead at once, and a job stays `running` if its worker crashes.
 
 ## 2. Failures
 
