@@ -10,5 +10,8 @@ docker exec job-service-postgres-1 pg_dump --username jobs --format custom jobs 
 docker exec --interactive job-service-postgres-1 pg_restore --file /dev/null <"$dump"
 
 name=jobs-$(date -u +%Y-%m-%dT%H-%M-%SZ).dump
-gcloud storage cp "$dump" "gs://job-service-518510-backups/$name"
+# "gcloud storage cp" also needs to read the bucket, which the server may not do.
+curl --fail --silent --show-error --output /dev/null --request POST --upload-file "$dump" \
+  --header @<(echo "Authorization: Bearer $(gcloud auth print-access-token)") \
+  "https://storage.googleapis.com/upload/storage/v1/b/job-service-518510-backups/o?uploadType=media&name=$name"
 echo "Backed up $(stat --format %s "$dump") bytes as $name"
