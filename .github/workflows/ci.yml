@@ -31,15 +31,64 @@ jobs:
       - run: go mod tidy -diff
       - run: make check
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-      - name: Start and stop the program
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+      - name: Check Terraform
+        working-directory: infra
+        run: |
+          terraform fmt -check
+          terraform init -backend=false
+          terraform validate
+      - name: Start and stop the container
         env:
           DATABASE_URL: postgres://jobs:jobs@localhost:5440/jobs?sslmode=disable
           LISTEN_ADDR: localhost:8090
           API_KEYS: local:ed5a18fb8f807f996d649e379d3f35f39c543a91bdbf88c492f2ebd10d4df86c
           HANDLERS: '{"demo.task": {"url": "http://localhost:8091", "secret": "ci"}}'
         run: |
-          go build -o bin/job-service ./cmd/job-service
-          ./bin/job-service & pid=$!
+          docker build --tag job-service .
+          docker run --detach --name job-service --network host \
+            --env DATABASE_URL --env LISTEN_ADDR --env API_KEYS --env HANDLERS job-service
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused http://localhost:8090/readyz
-          kill -TERM $pid
-          wait $pid
+          docker stop --time 45 job-service
+          docker logs job-service
+          test "$(docker inspect --format '{{.State.ExitCode}}' job-service)" = 0
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One at a time, and never stopped halfway.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.sha }}
+      REGISTRY: us-east1-docker.pkg.dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/492006625732/locations/global/workloadIdentityPools/github/providers/github
+          service_account: job-service-deploy@job-service-518510.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Build and upload the image
+        run: |
+          image=$REGISTRY/job-service-518510/job-service/job-service:$TAG
+          gcloud auth configure-docker "$REGISTRY" --quiet
+          docker build --tag "$image" .
+          docker push "$image"
+      - name: Release it on the server
+        run: |
+          release=/opt/job-service/releases/$TAG
+          tar -C deploy -cf - compose.yaml deploy.sh |
+            gcloud compute ssh job-service --zone us-east1-b --project job-service-518510 \
+              --tunnel-through-iap --ssh-key-expire-after 15m --quiet \
+              --command "sudo mkdir -p $release && sudo tar -C $release --no-same-owner -xf - && sudo $release/deploy.sh"
+      - name: Check the public address
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors https://jobs.conor.studio/readyz

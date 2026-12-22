@@ -2,3 +2,6 @@
 .env
 /bin/
 *.out
+.terraform/
+*.tfstate*
+*.tfplan

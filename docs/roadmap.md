@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** milestone 3 is done. Milestone 4, the cloud, is next.
+**Now:** milestone 3 is done. Milestone 4, the cloud, is in progress.
 
 Work on one milestone at a time, on its own branch. A milestone is finished when its "done when" line has been **shown**, and the documents match the code.
 
@@ -46,10 +46,10 @@ Work on one milestone at a time, on its own branch. A milestone is finished when
 
 ## 4. Cloud
 
-- [ ] Budget alert first
-- [ ] Settle the [public address](infrastructure.md#the-public-address)
+- [x] Budget alert first
+- [x] Settle the [public address](infrastructure.md#the-public-address)
 - [ ] Terraform for everything in Google Cloud
-- [ ] Container image, HTTPS and secrets
+- [x] Container image, HTTPS and secrets
 - [ ] Deployment without stored keys, and a tested rollback
 - [ ] Metrics, dashboard, alerts and outside uptime check
 - [ ] Nightly backup and a timed restore
@@ -98,7 +98,7 @@ The **30-day run** can start once this is stable, alongside milestones 5 to 7. N
 | Risk | Likelihood | Effect | Response |
 |---|---|---|---|
 | 1 GB of memory isn't enough | Medium | Crashes | Measure early in milestone 4. Remove Alloy first |
-| The public address can't be free | High | About $3.65 a month | Short IPv6 trial, then pay |
+| The public address can't be free | High | About $3.65 a month | Short IPv6 trial before considering paying |
 | Free limits change | Medium | Charges, or a move | Budget alerts. Terraform and Compose make moving easier |
 | Concurrency tests pass by luck | Medium | Hidden bug | Repeat runs, and break the code on purpose |
 | Low real use makes the results look weak | High | Less convincing | Say clearly that traffic is generated |

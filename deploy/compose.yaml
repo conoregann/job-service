@@ -1,0 +1,76 @@
+# What runs on the server. deploy.sh supplies the values.
+name: job-service
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *defaults
+    image: postgres:18
+    command: postgres -c shared_buffers=64MB -c max_connections=15
+    environment:
+      POSTGRES_USER: jobs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: jobs
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "jobs"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+    stop_grace_period: 30s
+    mem_limit: 200m
+
+  job-service:
+    <<: *defaults
+    image: ${IMAGE:?}
+    environment:
+      DATABASE_URL: postgres://jobs:${POSTGRES_PASSWORD:?}@postgres:5432/jobs?sslmode=disable
+      LISTEN_ADDR: ":8090"
+      API_KEYS: ${API_KEYS:?}
+      HANDLERS: '{"demo.task": {"url": "http://fake-handler:8091", "secret": "${HANDLER_SECRET:?}"}}'
+    # Reachable only from the server itself, for the check after a release.
+    ports:
+      - "127.0.0.1:8090:8090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Handlers get 30 seconds to finish, and saving their results 10 more.
+    stop_grace_period: 45s
+    mem_limit: 100m
+
+  fake-handler:
+    <<: *defaults
+    image: ${IMAGE:?}
+    entrypoint: ["/usr/local/bin/fake-handler"]
+    environment:
+      HANDLER_ADDR: ":8091"
+      HANDLER_SECRET: ${HANDLER_SECRET:?}
+    mem_limit: 30m
+
+  # Connects out to Cloudflare, which handles HTTPS and sends requests back.
+  tunnel:
+    <<: *defaults
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
+      TUNNEL_EDGE_IP_VERSION: "6"
+    mem_limit: 80m
+
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: fd00:1::/64
+
+volumes:
+  data:
