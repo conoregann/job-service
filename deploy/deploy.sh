@@ -27,6 +27,9 @@ start() {
 
 if start "$release"; then
   ln -sfn "$release" "$current"
+  cp "$release"/job-service-backup.* /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable --now job-service-backup.timer
   docker image prune --all --force >/dev/null
   echo "Released $(basename "$release")"
   exit

@@ -2,7 +2,7 @@
 
 Everything runs on one small Google Cloud machine. That is cheap and easy to understand, and it means a machine failure stops the service. This is a deliberate choice for a small project.
 
-This is the plan for milestone 4, which is in progress. The service runs on the server, and was first released by hand on 22 December 2026. Automatic deployment, metrics and backups come next.
+This is the plan for milestone 4, which is in progress. The service runs on the server, and was first released by hand on 22 December 2026. Merging to `main` now releases it. Metrics and alerts come next.
 
 ## What runs where
 
@@ -110,13 +110,13 @@ flowchart LR
 
 | | |
 |---|---|
-| **What** | Compressed `pg_dump`, every night |
+| **What** | Compressed `pg_dump`, every night at 03:15 UTC, checked by reading it back before it is uploaded |
 | **Where** | Cloud Storage, in the same region |
 | **Kept** | 14 days |
-| **Protection** | The machine can add backups, but not change or remove them |
+| **Protection** | The machine can add backups, but not read, change or remove them |
 | **Target** | Lose at most 24 hours of data, and restore within 1 hour |
 
-A backup counts only once it has been restored. Milestone 4 includes a timed restore to an empty machine.
+A backup counts only once it has been restored. In a local test on 22 December 2026, 50,000 finished jobs made a 1.8 MB backup and were restored in about a second, with the same contents. Milestone 4 includes a timed restore to an empty machine.
 
 **After a restore,** some jobs that had already finished will appear unfinished and run again. Handlers will recognise them by job ID.
 
