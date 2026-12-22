@@ -182,6 +182,9 @@ func (j *Jobs) Finish(ctx context.Context, claimed job.Job, result job.Result) (
 		if result.Permanent || claimed.Attempts >= claimed.MaxAttempts {
 			status = job.Dead
 		}
+		if result.Released {
+			outcome = "released"
+		}
 	}
 	saved, err := j.pool.Exec(ctx, `
 		WITH finished AS (

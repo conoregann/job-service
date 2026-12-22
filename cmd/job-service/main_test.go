@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,7 +15,9 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -179,7 +182,7 @@ func TestKilledServiceIsReplaced(t *testing.T) {
 	}))
 	defer server.Close()
 
-	first := startService(t, pool, server.URL)
+	first := startService(t, pool, server.URL, "localhost:0")
 	saved, _, err := jobs.Submit(t.Context(), job.Request{Client: "a", Key: "1", Kind: "demo.task", Payload: json.RawMessage(`{}`)})
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +201,7 @@ func TestKilledServiceIsReplaced(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), "UPDATE jobs SET lease_expires_at = now()"); err != nil {
 		t.Fatal(err)
 	}
-	startService(t, pool, server.URL)
+	startService(t, pool, server.URL, "localhost:0")
 	waitFor(t, "another copy finishes the job", func() bool {
 		found, err := jobs.Get(t.Context(), "a", saved.ID)
 		return err == nil && found.Status == job.Succeeded
@@ -211,7 +214,107 @@ func TestKilledServiceIsReplaced(t *testing.T) {
 	}
 }
 
-func startService(t *testing.T, pool *pgxpool.Pool, handlerURL string) *exec.Cmd {
+// The service is restarted five times while clients submit jobs over HTTP. Every
+// accepted job is finished, on its first attempt.
+func TestRestartsUnderLoad(t *testing.T) {
+	_, pool := newDatabase(t)
+	fake := httptest.NewServer(fakehandler.New(secret))
+	defer fake.Close()
+	free, err := net.Listen("tcp", "localhost:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := free.Addr().String()
+	free.Close()
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var mu sync.Mutex
+	accepted := map[string]bool{}
+	var clients sync.WaitGroup
+	for client := range 4 {
+		clients.Go(func() {
+			for n := 0; ctx.Err() == nil; {
+				// Until it is accepted, a job is sent again with the same key.
+				id, err := submitHTTP(addr, fmt.Sprintf("%d-%d", client, n))
+				if err == nil {
+					mu.Lock()
+					accepted[id] = true
+					mu.Unlock()
+					n++
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
+	count := func(where string) (n int) {
+		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM jobs WHERE "+where).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	service := startService(t, pool, fake.URL, addr)
+	for restart := 1; restart <= 5; restart++ {
+		before := count("status = 'succeeded'")
+		waitFor(t, "jobs are running", func() bool {
+			return count("status = 'succeeded'") >= before+20 && count("status = 'running'") >= 5
+		})
+		if err := service.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		if err := service.Wait(); err != nil {
+			t.Fatalf("restart %d: service stopped with %v", restart, err)
+		}
+		if n := count("status = 'running'"); n != 0 {
+			t.Errorf("restart %d: %d jobs left running", restart, n)
+		}
+		service = startService(t, pool, fake.URL, addr)
+	}
+	stop()
+	clients.Wait()
+	waitFor(t, "every job finishes", func() bool { return count("status IN ('queued', 'running')") == 0 })
+
+	rows, err := pool.Query(t.Context(), "SELECT id::text FROM jobs WHERE status = 'succeeded' AND attempts = 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	finished, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range finished {
+		delete(accepted, id)
+	}
+	if len(accepted) > 0 {
+		t.Errorf("%d accepted jobs were lost or needed another attempt", len(accepted))
+	}
+	t.Logf("%d jobs finished", len(finished))
+}
+
+func submitHTTP(addr, key string) (string, error) {
+	r, err := http.NewRequest(http.MethodPost, "http://"+addr+"/v1/jobs",
+		strings.NewReader(`{"kind": "demo.task", "payload": {"delay_ms": 100}}`))
+	if err != nil {
+		return "", err
+	}
+	r.Header.Set("Authorization", "Bearer key")
+	r.Header.Set("Idempotency-Key", key)
+	client := http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(r)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return "", errors.New(resp.Status)
+	}
+	var saved job.Job
+	err = json.NewDecoder(resp.Body).Decode(&saved)
+	return saved.ID, err
+}
+
+func startService(t *testing.T, pool *pgxpool.Pool, handlerURL, addr string) *exec.Cmd {
 	t.Helper()
 	database, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
@@ -222,8 +325,8 @@ func startService(t *testing.T, pool *pgxpool.Pool, handlerURL string) *exec.Cmd
 	service.Env = append(os.Environ(),
 		"RUN_AS_SERVICE=1",
 		"DATABASE_URL="+database.String(),
-		"LISTEN_ADDR=localhost:0",
-		"API_KEYS=a:"+strings.Repeat("00", sha256.Size),
+		"LISTEN_ADDR="+addr,
+		fmt.Sprintf("API_KEYS=a:%x", sha256.Sum256([]byte("key"))),
 		"HANDLERS="+handlerConfig(handlerURL))
 	service.Stdout, service.Stderr = t.Output(), t.Output()
 	if err := service.Start(); err != nil {

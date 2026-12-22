@@ -25,7 +25,7 @@ CI also checks formatting, runs `go vet`, the race detector and `govulncheck`.
 | Late results are rejected | Let a claim expire, let another worker take over, then submit the first result | 2 |
 | Retries end | A job that always fails becomes dead after exactly eight attempts | 2 |
 | Permanent errors stop | A `422` makes the job dead after one attempt | 2 |
-| Restarts lose nothing | Restart five times under load. Every accepted job succeeds or is dead | 3 |
+| Restarts lose nothing | Restart five times under load. Every accepted job succeeds on its first attempt | 3 |
 | Releases can be undone | The previous version passes its checks on the new database schema | 4 |
 | Visitors see samples only | Request every page and job ID without logging in | 5 |
 

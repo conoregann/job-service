@@ -19,6 +19,8 @@ type fakeStore struct {
 	saveErrs []error // returned by Finish before it starts working
 	finished map[string]job.Result
 	recovers int
+
+	claimTakes time.Duration
 }
 
 func (f *fakeStore) Recover(context.Context) (int64, error) {
@@ -28,7 +30,11 @@ func (f *fakeStore) Recover(context.Context) (int64, error) {
 	return 0, nil
 }
 
-func (f *fakeStore) Claim(context.Context, time.Duration) (job.Job, error) {
+func (f *fakeStore) Claim(ctx context.Context, _ time.Duration) (job.Job, error) {
+	wait(ctx, f.claimTakes)
+	if ctx.Err() != nil {
+		return job.Job{}, ctx.Err()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.claimed = append(f.claimed, time.Now())
@@ -117,7 +123,7 @@ func TestHandlerTimeLimit(t *testing.T) {
 			took = time.Since(start)
 			return job.Result{Error: "timed out"}
 		}
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), handlerTimeout+time.Second)
 		defer cancel()
 		Run(ctx, store, handle, 1, time.Second)
 		if took != handlerTimeout {
@@ -183,6 +189,69 @@ func TestStopWaitsForRunningJob(t *testing.T) {
 		}
 		if len(store.claimed) != 1 {
 			t.Errorf("claimed %d jobs, want none after stopping", len(store.claimed)-1)
+		}
+	})
+}
+
+// Handlers that are still running after stopTimeout are cancelled, and their
+// jobs handed back. An answer that arrives in time still counts.
+func TestStopHandsBackSlowJobs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{finished: map[string]job.Result{}, claims: []any{
+			job.Job{ID: "slow", Attempts: 1}, job.Job{ID: "answered", Attempts: 1},
+		}}
+		handle := func(ctx context.Context, claimed job.Job) job.Result {
+			<-ctx.Done()
+			if claimed.ID == "answered" {
+				return job.Result{HTTPStatus: 503, Error: "down"}
+			}
+			return job.Result{Error: "handler did not answer"}
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		start := time.Now()
+		Run(ctx, store, handle, 2, 100*time.Millisecond)
+
+		if took := time.Since(start); took != time.Second+stopTimeout {
+			t.Errorf("stopped after %v, want %v", took, time.Second+stopTimeout)
+		}
+		if got := store.finished["slow"]; !got.Released || got.RetryIn < 5*time.Second {
+			t.Errorf("slow job = %+v, want it released with a retry delay", got)
+		}
+		if got := store.finished["answered"]; got.Released || got.HTTPStatus != 503 {
+			t.Errorf("answered job = %+v, want the handler's reply", got)
+		}
+	})
+}
+
+func TestStopEndsWithoutDatabase(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{finished: map[string]job.Result{}, claims: []any{job.Job{ID: "1", Attempts: 1}}}
+		for range 1000 {
+			store.saveErrs = append(store.saveErrs, errors.New("connection refused"))
+		}
+		handle := func(context.Context, job.Job) job.Result { return job.Result{HTTPStatus: 200} }
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		start := time.Now()
+		Run(ctx, store, handle, 1, 100*time.Millisecond)
+		if took := time.Since(start); took != time.Second+stopTimeout+saveTimeout {
+			t.Errorf("stopped after %v, want %v", took, time.Second+stopTimeout+saveTimeout)
+		}
+	})
+}
+
+// A claim that is under way when the service stops is still used. Otherwise
+// its job would wait for the lease to end.
+func TestStopKeepsClaimUnderWay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{claimTakes: 2 * time.Second, finished: map[string]job.Result{}, claims: []any{job.Job{ID: "1"}}}
+		handle := func(context.Context, job.Job) job.Result { return job.Result{HTTPStatus: 200} }
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		Run(ctx, store, handle, 1, 100*time.Millisecond)
+		if _, saved := store.finished["1"]; !saved {
+			t.Error("the claimed job was not run")
 		}
 	})
 }

@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** milestone 2 is done. Milestone 3, clean shutdown, is next.
+**Now:** milestone 3 is done. Milestone 4, the cloud, is next.
 
 Work on one milestone at a time, on its own branch. A milestone is finished when its "done when" line has been **shown**, and the documents match the code.
 
@@ -36,13 +36,11 @@ Work on one milestone at a time, on its own branch. A milestone is finished when
 
 **Done when:** a killed worker's job is recovered, and its late result is rejected.
 
-Until milestone 3, stopping the service waits for running handlers, which can take up to 120 seconds.
-
 ## 3. Clean shutdown
 
-- [ ] Stop claiming, then finish or hand back running jobs
-- [ ] Correct order for closing the API, workers and database
-- [ ] Restart test under load
+- [x] Stop claiming, then finish or hand back running jobs
+- [x] Correct order for closing the API, workers and database
+- [x] Restart test under load
 
 **Done when:** five restarts under load lose no jobs.
 

@@ -4,7 +4,7 @@
 
 A background job service for apps with slow or unreliable work. It saves each job, runs it, retries failures and keeps the ones that need a person.
 
-> **Status: milestone 2 of 8, done.** Jobs are sent to handlers, retried when they fail and recovered after a crash. It runs locally for now. Clean shutdown comes next. See the [roadmap](docs/roadmap.md).
+> **Status: milestone 3 of 8, done.** Jobs are sent to handlers, retried when they fail and recovered after a crash. Restarts don't lose jobs. It runs locally for now. The cloud comes next. See the [roadmap](docs/roadmap.md).
 
 ## How it will work
 

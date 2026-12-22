@@ -107,7 +107,7 @@ Content-Type: application/json
 ### Rules for handlers
 
 - **The same job can arrive more than once, even at the same time.** Record the job ID with the work, and return `200` if it is already done.
-- Finish within 120 seconds. The service stops waiting after that, but can't stop the work.
+- Finish within 120 seconds. The service stops waiting after that, but can't stop the work. If the service is restarting, it waits only 30 seconds, then tries the job again later.
 - Return short error codes. Up to 500 characters are stored and shown to the operator.
 
 ## Health
