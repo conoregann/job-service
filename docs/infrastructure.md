@@ -65,7 +65,7 @@ Email to Order's host, Render, had no IPv6 address when checked on 22 December 2
 
 ### Avoiding other charges
 
-- Budget alerts at €1 and €5. **They warn, but don't stop spending.** They count trial credit as spending, so a problem shows before the trial ends.
+- A budget alert at €1 a month, after free limits. **It warns, but doesn't stop spending.**
 - Automatic deletion of old images and of backups older than 14 days.
 - No load balancer, managed database, Cloud NAT or snapshots.
 - Check the billing report by service after one day, one week and each month.
@@ -74,7 +74,13 @@ Email to Order's host, Render, had no IPv6 address when checked on 22 December 2
 
 Terraform manages the machine, disk, network, firewall, identities, image store, secret containers, backup bucket and budget alert.
 
-- State is kept in a separate, versioned storage bucket. That bucket is created once by hand, as Terraform can't store state in a bucket that doesn't exist yet.
+- State is kept in a separate, versioned storage bucket. That bucket is created once by hand, as Terraform can't store state in a bucket that doesn't exist yet. Two APIs that Terraform needs in order to read the project are also turned on by hand:
+
+  ```bash
+  gcloud storage buckets create gs://job-service-518510-terraform --project=job-service-518510 --location=us-east1 --uniform-bucket-level-access --public-access-prevention
+  gcloud storage buckets update gs://job-service-518510-terraform --versioning
+  gcloud services enable cloudresourcemanager.googleapis.com cloudbilling.googleapis.com --project=job-service-518510
+  ```
 - CI checks formatting and validity. Changes are planned and applied by a person at first.
 - The disk and backup bucket are protected from accidental deletion.
 - Use one folder and no modules. There is only one environment.

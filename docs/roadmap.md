@@ -46,7 +46,7 @@ Work on one milestone at a time, on its own branch. A milestone is finished when
 
 ## 4. Cloud
 
-- [ ] Budget alert first
+- [x] Budget alert first
 - [x] Settle the [public address](infrastructure.md#the-public-address)
 - [ ] Terraform for everything in Google Cloud
 - [ ] Container image, HTTPS and secrets
