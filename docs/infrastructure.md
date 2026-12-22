@@ -2,7 +2,7 @@
 
 Everything runs on one small Google Cloud machine. That is cheap and easy to understand, and it means a machine failure stops the service. This is a deliberate choice for a small project.
 
-Nothing here exists yet. It is the plan for milestone 4.
+Nothing here exists yet. It is the plan for milestone 4, which is in progress.
 
 ## What runs where
 
@@ -59,11 +59,13 @@ Google charges $0.005 an hour for a public IPv4 address in use, which is **about
 | **B. IPv6 only, with Cloudflare Tunnel for visitors** | Expected $0, not confirmed | Every service it calls must support IPv6. More parts to run |
 | **C. No public address, with Google's NAT for outgoing traffic** | More than A | Better isolation, but no saving |
 
-**Open decision.** Try B for no more than half a day at the start of milestone 4. If a handler, Grafana or image download fails over IPv6, use A. Nothing is charged before then.
+**Decision: B,** to keep the project free. Google doesn't charge for external IPv6 addresses. If image downloads, Grafana or the tunnel fail over IPv6 after half a day of trying, reconsider A before paying for anything.
+
+Email to Order's host, Render, had no IPv6 address when checked on 22 December 2026. The likely answer is a proxied Cloudflare address in front of it, to be tested before milestone 6.
 
 ### Avoiding other charges
 
-- Budget alerts at €1 and €5. **They warn, but don't stop spending.**
+- Budget alerts at €1 and €5. **They warn, but don't stop spending.** They count trial credit as spending, so a problem shows before the trial ends.
 - Automatic deletion of old images and of backups older than 14 days.
 - No load balancer, managed database, Cloud NAT or snapshots.
 - Check the billing report by service after one day, one week and each month.

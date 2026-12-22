@@ -89,6 +89,7 @@ sequenceDiagram
 ```text
 cmd/job-service/       starts the program
 cmd/fake-handler/      a handler that fails on request, for local use
+infra/                 Google Cloud setup, in Terraform
 internal/fakehandler/  the same handler, for tests
 internal/handler/      signs and sends jobs, and reads the replies
 internal/httpapi/      API and health checks

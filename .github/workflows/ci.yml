@@ -31,15 +31,26 @@ jobs:
       - run: go mod tidy -diff
       - run: make check
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-      - name: Start and stop the program
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+      - name: Check Terraform
+        working-directory: infra
+        run: |
+          terraform fmt -check
+          terraform init -backend=false
+          terraform validate
+      - name: Start and stop the container
         env:
           DATABASE_URL: postgres://jobs:jobs@localhost:5440/jobs?sslmode=disable
           LISTEN_ADDR: localhost:8090
           API_KEYS: local:ed5a18fb8f807f996d649e379d3f35f39c543a91bdbf88c492f2ebd10d4df86c
           HANDLERS: '{"demo.task": {"url": "http://localhost:8091", "secret": "ci"}}'
         run: |
-          go build -o bin/job-service ./cmd/job-service
-          ./bin/job-service & pid=$!
+          docker build --tag job-service .
+          docker run --detach --name job-service --network host \
+            --env DATABASE_URL --env LISTEN_ADDR --env API_KEYS --env HANDLERS job-service
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused http://localhost:8090/readyz
-          kill -TERM $pid
-          wait $pid
+          docker stop --time 45 job-service
+          docker logs job-service
+          test "$(docker inspect --format '{{.State.ExitCode}}' job-service)" = 0
