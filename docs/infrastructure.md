@@ -2,14 +2,14 @@
 
 Everything runs on one small Google Cloud machine. That is cheap and easy to understand, and it means a machine failure stops the service. This is a deliberate choice for a small project.
 
-Nothing here exists yet. It is the plan for milestone 4, which is in progress.
+This is the plan for milestone 4, which is in progress. Only the budget alert and Terraform's storage bucket exist so far.
 
 ## What runs where
 
 | Piece | Choice |
 |---|---|
 | Machine | `e2-micro` in `us-east1`, the eligible region closest to Ireland |
-| System | Debian with Docker Compose |
+| System | Debian 13 with Debian's own Docker and Compose packages |
 | Containers | Caddy, the job service, PostgreSQL, the sample-job generator and Grafana Alloy |
 | Disk | 30 GB standard persistent disk |
 | Address | A subdomain, with HTTPS certificates managed by Caddy |
@@ -59,7 +59,7 @@ Google charges $0.005 an hour for a public IPv4 address in use, which is **about
 | **B. IPv6 only, with Cloudflare Tunnel for visitors** | Expected $0, not confirmed | Every service it calls must support IPv6. More parts to run |
 | **C. No public address, with Google's NAT for outgoing traffic** | More than A | Better isolation, but no saving |
 
-**Decision: B,** to keep the project free. Google doesn't charge for external IPv6 addresses. If image downloads, Grafana or the tunnel fail over IPv6 after half a day of trying, reconsider A before paying for anything.
+**Decision: B,** to keep the project free. Google doesn't charge for external IPv6 addresses. The machine also has a private IPv4 address, which is free and is used by Google's SSH proxy. Nothing can connect from the internet except through that proxy. If image downloads, Grafana or the tunnel fail over IPv6 after half a day of trying, reconsider A before paying for anything.
 
 Email to Order's host, Render, had no IPv6 address when checked on 22 December 2026. The likely answer is a proxied Cloudflare address in front of it, to be tested before milestone 6.
 
