@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** milestone 1. Jobs can be submitted and read, but not claimed, so none run yet.
+**Now:** milestone 1 is done. Milestone 2, failures, is next.
 
 Work on one milestone at a time, on its own branch. A milestone is finished when its "done when" line has been **shown**, and the documents match the code.
 
@@ -19,7 +19,7 @@ Work on one milestone at a time, on its own branch. A milestone is finished when
 - [x] API keys and clients
 - [x] Submit a job, with safe repeats
 - [x] Read a job
-- [ ] Claim query, starting from a failing concurrency test
+- [x] Claim query, starting from a failing concurrency test
 - [x] Worker loop with a stub handler
 - [x] Limit on unfinished jobs
 

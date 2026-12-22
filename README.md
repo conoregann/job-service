@@ -4,7 +4,7 @@
 
 A background job service for apps with slow or unreliable work. It saves each job, runs it, retries failures and keeps the ones that need a person.
 
-> **Status: milestone 1 of 8, in progress.** You can submit and read jobs, but they don't run yet. See the [roadmap](docs/roadmap.md).
+> **Status: milestone 1 of 8, done.** Submitted jobs run once, using a stub handler. Retries and crash recovery come next. See the [roadmap](docs/roadmap.md).
 
 ## How it will work
 

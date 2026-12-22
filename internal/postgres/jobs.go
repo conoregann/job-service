@@ -99,8 +99,23 @@ func (j *Jobs) Get(ctx context.Context, client, id string) (job.Job, error) {
 // Jobs being claimed by another worker are skipped, not waited for. It returns
 // job.ErrNoneDue if there is nothing to claim.
 func (j *Jobs) Claim(ctx context.Context) (job.Job, error) {
-	// TODO: write the claim query. The TestClaim tests describe what it must do.
-	return job.Job{}, errors.New("claim query is not written yet")
+	claimed, err := scanJob(j.pool.QueryRow(ctx, `
+		UPDATE jobs SET status = 'running'
+		WHERE id = (
+			SELECT id FROM jobs
+			WHERE status = 'queued' AND run_at <= now()
+			ORDER BY run_at, id
+			LIMIT 1
+			FOR UPDATE SKIP LOCKED
+		)
+		RETURNING `+jobColumns))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return job.Job{}, job.ErrNoneDue
+	}
+	if err != nil {
+		return job.Job{}, fmt.Errorf("claim job: %w", err)
+	}
+	return claimed, nil
 }
 
 // Finish records how a running job ended.
