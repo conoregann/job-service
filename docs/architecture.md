@@ -88,11 +88,14 @@ sequenceDiagram
 
 ```text
 cmd/job-service/       starts the program
+cmd/fake-handler/      a handler that fails on request, for local use
+internal/fakehandler/  the same handler, for tests
+internal/handler/      signs and sends jobs, and reads the replies
 internal/httpapi/      API and health checks
 internal/job/          the job itself, and shared errors
 internal/postgres/     connection, migrations and queries
 internal/postgrestest/ a separate database for each test
-internal/worker/       claims jobs and runs their handlers
+internal/worker/       claims jobs, retries them and recovers lost ones
 ```
 
 The admin page will get its own package when it is built. Everything is under `internal/` because this is a service and not a library.

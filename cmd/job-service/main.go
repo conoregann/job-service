@@ -6,16 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
 	"os"
 	"os/signal"
-	"slices"
 	"syscall"
 	"time"
 
+	"github.com/conoregann/job-service/internal/handler"
 	"github.com/conoregann/job-service/internal/httpapi"
-	"github.com/conoregann/job-service/internal/job"
 	"github.com/conoregann/job-service/internal/postgres"
 	"github.com/conoregann/job-service/internal/worker"
 )
@@ -28,12 +26,6 @@ const (
 	idleInterval  = 500 * time.Millisecond
 	maxUnfinished = 10_000
 )
-
-// handlers holds the kinds of job the service accepts. demo.noop does nothing,
-// and stands in until handlers are called over HTTP.
-var handlers = map[string]worker.Handler{
-	"demo.noop": func(context.Context, job.Job) error { return nil },
-}
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -54,6 +46,11 @@ func run() error {
 		return fmt.Errorf("read API_KEYS: %w", err)
 	}
 
+	handlers, err := handler.New(os.Getenv("HANDLERS"))
+	if err != nil {
+		return fmt.Errorf("read HANDLERS: %w", err)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -72,7 +69,7 @@ func run() error {
 	workersDone := make(chan struct{})
 	go func() {
 		defer close(workersDone)
-		worker.Run(ctx, jobs, handlers, workerCount, idleInterval)
+		worker.Run(ctx, jobs, handlers.Call, workerCount, idleInterval)
 	}()
 	// Runs before the pool closes, so that workers can save their results.
 	defer func() {
@@ -82,7 +79,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.New(jobs, keys, slices.Collect(maps.Keys(handlers))),
+		Handler:           httpapi.New(jobs, keys, handlers.Kinds()),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

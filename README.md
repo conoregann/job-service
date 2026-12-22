@@ -4,7 +4,7 @@
 
 A background job service for apps with slow or unreliable work. It saves each job, runs it, retries failures and keeps the ones that need a person.
 
-> **Status: milestone 1 of 8, done.** Submitted jobs run once, using a stub handler. Retries and crash recovery come next. See the [roadmap](docs/roadmap.md).
+> **Status: milestone 2 of 8, done.** Jobs are sent to handlers, retried when they fail and recovered after a crash. It runs locally for now. Clean shutdown comes next. See the [roadmap](docs/roadmap.md).
 
 ## How it will work
 
@@ -27,18 +27,25 @@ You need [Docker](https://docs.docker.com/get-docker/) and [Go 1.27](https://go.
 
 ```sh
 make db
-make run
+make handler   # a fake handler, in its own terminal
+make run       # the service, in another
 ```
 
 Then open [localhost:8090/readyz](http://localhost:8090/readyz). It says `ready` when the database is connected.
 
-Submit a job:
+Submit a job that fails once, then succeeds about 10 seconds later:
 
 ```sh
 curl localhost:8090/v1/jobs \
   -H 'Authorization: Bearer local-dev-key' \
   -H 'Idempotency-Key: first-job' \
-  -d '{"kind": "demo.noop", "payload": {}}'
+  -d '{"kind": "demo.task", "payload": {"fail_times": 1}}'
+```
+
+See what happened:
+
+```sh
+curl localhost:8090/v1/jobs -H 'Authorization: Bearer local-dev-key'
 ```
 
 Run the tests with `make test`. They use the same local PostgreSQL, and create and remove their own databases.

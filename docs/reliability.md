@@ -37,7 +37,9 @@ delay = base ÷ 2 + random(0 to base ÷ 2)
 
 Eight attempts cover an outage of roughly 10 to 20 minutes. Longer outages leave dead jobs that the operator can retry.
 
-An expired claim uses up an attempt. Otherwise, a job that crashes its worker would be retried forever.
+If the handler sends `Retry-After`, the longer of the two waits is used.
+
+An expired claim uses up an attempt, and its job is due again at once. Otherwise, a job that crashes its worker would be retried forever.
 
 ## Stopping cleanly
 

@@ -26,6 +26,8 @@ type Store interface {
 	Ping(context.Context) error
 	Submit(context.Context, job.Request) (job.Job, bool, error)
 	Get(ctx context.Context, client, id string) (job.Job, error)
+	List(ctx context.Context, client string, status job.Status) ([]job.Job, error)
+	Requeue(ctx context.Context, client, id string) (job.Job, error)
 }
 
 type api struct {
@@ -43,7 +45,9 @@ func New(store Store, keys []Key, kinds []string) http.Handler {
 	})
 	mux.HandleFunc("GET /readyz", a.ready)
 	mux.HandleFunc("POST /v1/jobs", a.withClient(a.submit))
+	mux.HandleFunc("GET /v1/jobs", a.withClient(a.list))
 	mux.HandleFunc("GET /v1/jobs/{id}", a.withClient(a.get))
+	mux.HandleFunc("POST /v1/jobs/{id}/requeue", a.withClient(a.requeue))
 	return mux
 }
 
@@ -134,6 +138,38 @@ func (a api) get(w http.ResponseWriter, r *http.Request, client string) {
 		unavailable(w, err)
 	default:
 		reply(w, http.StatusOK, found)
+	}
+}
+
+func (a api) list(w http.ResponseWriter, r *http.Request, client string) {
+	status := job.Status(r.URL.Query().Get("status"))
+	switch status {
+	case "", job.Queued, job.Running, job.Succeeded, job.Dead:
+	default:
+		fail(w, http.StatusBadRequest, "invalid_status", "The status must be queued, running, succeeded or dead.")
+		return
+	}
+	found, err := a.store.List(r.Context(), client, status)
+	if err != nil {
+		unavailable(w, err)
+		return
+	}
+	reply(w, http.StatusOK, struct {
+		Jobs []job.Job `json:"jobs"`
+	}{found})
+}
+
+func (a api) requeue(w http.ResponseWriter, r *http.Request, client string) {
+	requeued, err := a.store.Requeue(r.Context(), client, r.PathValue("id"))
+	switch {
+	case errors.Is(err, job.ErrNotFound):
+		fail(w, http.StatusNotFound, "not_found", "This job doesn't exist.")
+	case errors.Is(err, job.ErrNotDead):
+		fail(w, http.StatusConflict, "not_dead", "Only dead jobs can be requeued.")
+	case err != nil:
+		unavailable(w, err)
+	default:
+		reply(w, http.StatusOK, requeued)
 	}
 }
 

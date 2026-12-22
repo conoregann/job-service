@@ -41,6 +41,16 @@ CI also checks formatting, runs `go vet`, the race detector and `govulncheck`.
 
 A small server that can succeed, fail a set number of times, always fail, respond slowly, drop the connection, or do the work and then lose the reply. It records every job ID it receives, so tests can count repeats.
 
+The payload of a `demo.task` job chooses what happens:
+
+| Field | Effect |
+|---|---|
+| `delay_ms` | Wait before answering |
+| `fail_times` | Fail this many attempts, then succeed |
+| `status` | Status to fail with. Normally `503` |
+| `drop` | Close the connection instead of sending that status |
+| `lose_reply` | Do the work, then close the connection |
+
 The same handler powers the public samples and load tests, so neither uses paid services.
 
 ## Load test
