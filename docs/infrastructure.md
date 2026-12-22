@@ -103,7 +103,7 @@ flowchart LR
 - Images are named after the commit, so what is running is always known.
 - GitHub signs in with Workload Identity Federation: short-lived access and no stored key.
 - Replacing the only container causes **a short interruption, usually a few seconds**. If handlers are still running, it can take up to 45 seconds. Clients retry with the same key, so no job is lost.
-- A release that isn't ready after about 30 seconds is undone by [the release script](../deploy/deploy.sh). In a local test, a broken version was replaced by the previous one 34 seconds after its release began.
+- A release that isn't ready after about 30 seconds is undone by [the release script](../deploy/deploy.sh). Tested on the server on 22 December 2026 with a version that crashed on start: the previous one was back after 38 seconds, and the public address was down for about 31.
 - Undoing a release restores the previous program, not the database. Migrations must therefore work with both versions.
 
 ## Backups
