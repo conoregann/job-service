@@ -1,6 +1,6 @@
 # API
 
-There are two contracts: how **clients** submit jobs, and how **handlers** receive them. Submitting and reading are built. Handler requests arrive in milestone 2, so for now the only kind of job is `demo.noop`, which does nothing.
+There are two contracts: how **clients** submit jobs, and how **handlers** receive them. For local use, the only kind of job is `demo.task`, which goes to a [fake handler](testing.md#fake-handler).
 
 ## For clients
 
@@ -12,8 +12,8 @@ Send `Authorization: Bearer <key>` with every request. Each key belongs to one c
 |---|---|---|
 | `POST /v1/jobs` | Submit a job | 1 |
 | `GET /v1/jobs/{id}` | Read a job | 1 |
-| `GET /v1/jobs?status=dead` | List jobs, newest first | 2 |
-| `POST /v1/jobs/{id}/requeue` | Return a dead job to the queue | 2 |
+| `GET /v1/jobs?status=dead` | List the newest 100 jobs. Leave out `status` to see all of them | 2 |
+| `POST /v1/jobs/{id}/requeue` | Return a dead job to the queue with 8 more attempts. Any other job gets `409` | 2 |
 
 ### Submit
 
@@ -55,7 +55,7 @@ If a client gets no reply, it should repeat the request with the **same key**. T
 }
 ```
 
-`attempts`, `max_attempts` and `last_error` arrive in milestone 2.
+A list has the form `{"jobs": [...]}`.
 
 The payload isn't returned, because clients already have it and it may be sensitive.
 
@@ -69,7 +69,11 @@ Programs should check `code`. The message is for people and may change.
 
 ## For handlers
 
-Each kind of job has an address, a time limit and a signing secret in the service's configuration. A request can never supply an address.
+Each kind of job has an address and a signing secret in `HANDLERS`. A request can never supply an address.
+
+```json
+{"order.extract": {"url": "https://example.com/internal/jobs", "secret": "<long random text>"}}
+```
 
 ```http
 POST /internal/jobs
@@ -95,7 +99,7 @@ Content-Type: application/json
 |---|---|
 | `2xx` | Marks the job succeeded |
 | `409` | Retries later. Use this when an earlier attempt is still running |
-| `408`, `425`, `429` or `5xx` | Retries later, waiting for `Retry-After` if it is given, up to one hour |
+| `408`, `425`, `429` or `5xx` | Retries later, or after `Retry-After` if that is longer, up to one hour |
 | Nothing, or a broken connection | Retries later |
 | Any other `4xx` | Marks the job dead at once. Trying again wouldn't help |
 | `3xx` | Marks the job dead. Redirects are never followed |
@@ -103,7 +107,7 @@ Content-Type: application/json
 ### Rules for handlers
 
 - **The same job can arrive more than once, even at the same time.** Record the job ID with the work, and return `200` if it is already done.
-- Finish within the time limit. The service stops waiting after that, but can't stop the work.
+- Finish within 120 seconds. The service stops waiting after that, but can't stop the work.
 - Return short error codes. Up to 500 characters are stored and shown to the operator.
 
 ## Health

@@ -34,6 +34,16 @@ func (f *fakeStore) Get(_ context.Context, client, id string) (job.Job, error) {
 	return job.Job{ID: id, Payload: json.RawMessage(`{"secret": 1}`)}, f.err
 }
 
+func (f *fakeStore) List(_ context.Context, client string, status job.Status) ([]job.Job, error) {
+	f.client = client
+	return []job.Job{{ID: "id", Status: status}}, f.err
+}
+
+func (f *fakeStore) Requeue(_ context.Context, client, id string) (job.Job, error) {
+	f.client = client
+	return job.Job{ID: id, Status: job.Queued}, f.err
+}
+
 func newAPI(store Store) http.Handler {
 	keys := []Key{{"a", sha256.Sum256([]byte("key-a"))}, {"b", sha256.Sum256([]byte("key-b"))}}
 	return New(store, keys, []string{"test"})
@@ -155,6 +165,44 @@ func TestGetErrors(t *testing.T) {
 		if w.Code != want {
 			t.Errorf("%v: status = %d, want %d", err, w.Code, want)
 		}
+	}
+}
+
+func TestListAndRequeue(t *testing.T) {
+	tests := []struct {
+		name, method, path string
+		err                error
+		want               int
+		body               string // part of the reply
+	}{
+		{"list", "GET", "/v1/jobs?status=dead", nil, 200, `{"jobs":[{"id":"id"`},
+		{"list all", "GET", "/v1/jobs", nil, 200, `{"jobs":[`},
+		{"list unknown status", "GET", "/v1/jobs?status=x", nil, 400, "invalid_status"},
+		{"list, database down", "GET", "/v1/jobs", errDown, 503, "unavailable"},
+		{"requeue", "POST", "/v1/jobs/1/requeue", nil, 200, `"status":"queued"`},
+		{"requeue missing job", "POST", "/v1/jobs/1/requeue", job.ErrNotFound, 404, "not_found"},
+		{"requeue live job", "POST", "/v1/jobs/1/requeue", job.ErrNotDead, 409, "not_dead"},
+		{"requeue, database down", "POST", "/v1/jobs/1/requeue", errDown, 503, "unavailable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeStore{err: tt.err}
+			r := httptest.NewRequest(tt.method, tt.path, nil)
+			w := httptest.NewRecorder()
+			newAPI(store).ServeHTTP(w, r)
+			if w.Code != http.StatusUnauthorized {
+				t.Errorf("without a key: status = %d, want 401", w.Code)
+			}
+			r.Header.Set("Authorization", "Bearer key-b")
+			w = httptest.NewRecorder()
+			newAPI(store).ServeHTTP(w, r)
+			if w.Code != tt.want || !strings.Contains(w.Body.String(), tt.body) {
+				t.Errorf("reply = %d %s, want %d with %s", w.Code, w.Body, tt.want, tt.body)
+			}
+			if tt.want == http.StatusOK && store.client != "b" {
+				t.Errorf("client = %q, want b", store.client)
+			}
+		})
 	}
 }
 

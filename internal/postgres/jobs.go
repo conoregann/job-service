@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -14,7 +15,14 @@ import (
 	"github.com/conoregann/job-service/internal/job"
 )
 
-const jobColumns = "id::text, kind, payload, status, run_at, created_at, finished_at"
+const (
+	jobColumns = `id::text, kind, payload, status, attempts, max_attempts, run_at,
+		created_at, finished_at, last_error, coalesce(lease_token::text, '')`
+
+	listLimit     = 100
+	recoverLimit  = 100
+	extraAttempts = 8 // added when a dead job is requeued
+)
 
 // Jobs stores jobs in PostgreSQL.
 type Jobs struct {
@@ -95,20 +103,66 @@ func (j *Jobs) Get(ctx context.Context, client, id string) (job.Job, error) {
 	return found, nil
 }
 
-// Claim marks the job that has been due longest as running and returns it.
-// Jobs being claimed by another worker are skipped, not waited for. It returns
-// job.ErrNoneDue if there is nothing to claim.
-func (j *Jobs) Claim(ctx context.Context) (job.Job, error) {
+// List returns the client's newest jobs, up to listLimit. An empty status
+// means any status.
+func (j *Jobs) List(ctx context.Context, client string, status job.Status) ([]job.Job, error) {
+	rows, err := j.pool.Query(ctx, `
+		SELECT `+jobColumns+` FROM jobs
+		WHERE client = $1 AND ($2::text = '' OR status = $2)
+		ORDER BY id DESC LIMIT $3`, client, string(status), listLimit)
+	if err != nil {
+		return nil, fmt.Errorf("list jobs: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (job.Job, error) { return scanJob(row) })
+	if err != nil {
+		return nil, fmt.Errorf("list jobs: %w", err)
+	}
+	return found, nil
+}
+
+// Requeue makes one of the client's dead jobs due now, with more attempts.
+func (j *Jobs) Requeue(ctx context.Context, client, id string) (job.Job, error) {
+	found, err := j.Get(ctx, client, id)
+	if err != nil {
+		return job.Job{}, err
+	}
+	requeued, err := scanJob(j.pool.QueryRow(ctx, `
+		UPDATE jobs SET status = 'queued', run_at = now(), finished_at = NULL, max_attempts = attempts + $2
+		WHERE id = $1::text::uuid AND status = 'dead'
+		RETURNING `+jobColumns, found.ID, extraAttempts))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return job.Job{}, job.ErrNotDead
+	}
+	if err != nil {
+		return job.Job{}, fmt.Errorf("requeue job: %w", err)
+	}
+	return requeued, nil
+}
+
+// Claim takes the job that has been due longest, and holds it for the length
+// of the lease. Jobs being claimed by another worker are skipped, not waited
+// for. It returns job.ErrNoneDue if there is nothing to claim.
+func (j *Jobs) Claim(ctx context.Context, lease time.Duration) (job.Job, error) {
 	claimed, err := scanJob(j.pool.QueryRow(ctx, `
-		UPDATE jobs SET status = 'running'
-		WHERE id = (
-			SELECT id FROM jobs
-			WHERE status = 'queued' AND run_at <= now()
-			ORDER BY run_at, id
-			LIMIT 1
-			FOR UPDATE SKIP LOCKED
+		WITH claimed AS (
+			UPDATE jobs SET
+				status = 'running',
+				attempts = attempts + 1,
+				lease_token = gen_random_uuid(),
+				lease_expires_at = now() + $1::interval
+			WHERE id = (
+				SELECT id FROM jobs
+				WHERE status = 'queued' AND run_at <= now()
+				ORDER BY run_at, id
+				LIMIT 1
+				FOR UPDATE SKIP LOCKED
+			)
+			RETURNING *
+		), attempt AS (
+			INSERT INTO job_attempts (job_id, number, due_at)
+			SELECT id, attempts, run_at FROM claimed
 		)
-		RETURNING `+jobColumns))
+		SELECT `+jobColumns+` FROM claimed`, lease))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job.Job{}, job.ErrNoneDue
 	}
@@ -118,24 +172,81 @@ func (j *Jobs) Claim(ctx context.Context) (job.Job, error) {
 	return claimed, nil
 }
 
-// Finish records how a running job ended.
-func (j *Jobs) Finish(ctx context.Context, id string, status job.Status) error {
-	done, err := j.pool.Exec(ctx, `
-		UPDATE jobs SET status = $2, finished_at = now()
-		WHERE id = $1::text::uuid AND status = 'running'`, id, string(status))
+// Finish records the result of a claimed job and returns its new status. A
+// failed job is queued again unless the failure is permanent or no attempts
+// are left. It returns job.ErrClaimLost if the job was claimed again since.
+func (j *Jobs) Finish(ctx context.Context, claimed job.Job, result job.Result) (job.Status, error) {
+	status, outcome := job.Succeeded, "succeeded"
+	if result.Error != "" {
+		status, outcome = job.Queued, "failed"
+		if result.Permanent || claimed.Attempts >= claimed.MaxAttempts {
+			status = job.Dead
+		}
+	}
+	saved, err := j.pool.Exec(ctx, `
+		WITH finished AS (
+			UPDATE jobs SET
+				status = $3::text,
+				run_at = CASE WHEN $3 = 'queued' THEN now() + $4::interval ELSE run_at END,
+				finished_at = CASE WHEN $3 <> 'queued' THEN now() END,
+				last_error = coalesce(nullif($5::text, ''), last_error),
+				lease_token = NULL,
+				lease_expires_at = NULL
+			WHERE id = $1::text::uuid AND status = 'running' AND lease_token = $2::text::uuid
+			RETURNING id, attempts
+		)
+		UPDATE job_attempts SET
+			finished_at = now(),
+			outcome = $6,
+			http_status = nullif($7::integer, 0),
+			error = nullif($5, '')
+		FROM finished
+		WHERE job_id = finished.id AND number = finished.attempts`,
+		claimed.ID, claimed.LeaseToken, string(status), result.RetryIn, result.Error, outcome, result.HTTPStatus)
 	if err != nil {
-		return fmt.Errorf("finish job: %w", err)
+		return "", fmt.Errorf("finish job: %w", err)
 	}
-	if done.RowsAffected() == 0 {
-		return job.ErrNotRunning
+	if saved.RowsAffected() == 0 {
+		return "", job.ErrClaimLost
 	}
-	return nil
+	return status, nil
+}
+
+// Recover ends claims that have expired, up to recoverLimit, and returns how
+// many there were. Their jobs are due now, or dead if no attempts are left.
+func (j *Jobs) Recover(ctx context.Context) (int64, error) {
+	recovered, err := j.pool.Exec(ctx, `
+		WITH expired AS (
+			SELECT id FROM jobs
+			WHERE status = 'running' AND lease_expires_at <= now()
+			ORDER BY lease_expires_at
+			LIMIT $1
+			FOR UPDATE SKIP LOCKED
+		), recovered AS (
+			UPDATE jobs SET
+				status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'dead' END,
+				run_at = CASE WHEN attempts < max_attempts THEN now() ELSE run_at END,
+				finished_at = CASE WHEN attempts >= max_attempts THEN now() END,
+				last_error = 'claim expired',
+				lease_token = NULL,
+				lease_expires_at = NULL
+			FROM expired WHERE jobs.id = expired.id
+			RETURNING jobs.id, attempts
+		)
+		UPDATE job_attempts SET finished_at = now(), outcome = 'expired', error = 'claim expired'
+		FROM recovered
+		WHERE job_id = recovered.id AND number = recovered.attempts`, recoverLimit)
+	if err != nil {
+		return 0, fmt.Errorf("recover jobs: %w", err)
+	}
+	return recovered.RowsAffected(), nil
 }
 
 func scanJob(row pgx.Row) (job.Job, error) {
 	var found job.Job
 	err := row.Scan(&found.ID, &found.Kind, &found.Payload, &found.Status,
-		&found.RunAt, &found.CreatedAt, &found.FinishedAt)
+		&found.Attempts, &found.MaxAttempts, &found.RunAt,
+		&found.CreatedAt, &found.FinishedAt, &found.LastError, &found.LeaseToken)
 	return found, err
 }
 

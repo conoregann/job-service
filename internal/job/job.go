@@ -19,13 +19,19 @@ const (
 // Job is one piece of work. The payload is left out of API replies because
 // clients already have it and it may be sensitive.
 type Job struct {
-	ID         string          `json:"id"`
-	Kind       string          `json:"kind"`
-	Payload    json.RawMessage `json:"-"`
-	Status     Status          `json:"status"`
-	RunAt      time.Time       `json:"run_at"`
-	CreatedAt  time.Time       `json:"created_at"`
-	FinishedAt *time.Time      `json:"finished_at"`
+	ID          string          `json:"id"`
+	Kind        string          `json:"kind"`
+	Payload     json.RawMessage `json:"-"`
+	Status      Status          `json:"status"`
+	Attempts    int             `json:"attempts"`
+	MaxAttempts int             `json:"max_attempts"`
+	RunAt       time.Time       `json:"run_at"`
+	CreatedAt   time.Time       `json:"created_at"`
+	FinishedAt  *time.Time      `json:"finished_at"`
+	LastError   *string         `json:"last_error"`
+
+	// LeaseToken proves who holds a running job. It is empty otherwise.
+	LeaseToken string `json:"-"`
 }
 
 // Request is a client's request to run a job.
@@ -36,11 +42,20 @@ type Request struct {
 	Payload json.RawMessage
 }
 
+// Result is how one attempt at a job ended.
+type Result struct {
+	Error      string // short reason for a failure, or empty if the job succeeded
+	HTTPStatus int    // what the handler returned, or 0 if it didn't answer
+	Permanent  bool   // trying again wouldn't help
+	RetryIn    time.Duration
+}
+
 var (
 	ErrNotFound    = errors.New("job not found")
 	ErrKeyConflict = errors.New("idempotency key was used for a different job")
 	ErrTooMany     = errors.New("client has too many unfinished jobs")
 	ErrInvalid     = errors.New("job can't be stored")
 	ErrNoneDue     = errors.New("no job is due")
-	ErrNotRunning  = errors.New("job is not running")
+	ErrClaimLost   = errors.New("job is no longer held by this claim")
+	ErrNotDead     = errors.New("job is not dead")
 )

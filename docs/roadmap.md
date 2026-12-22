@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** milestone 1 is done. Milestone 2, failures, is next.
+**Now:** milestone 2 is done. Milestone 3, clean shutdown, is next.
 
 Work on one milestone at a time, on its own branch. A milestone is finished when its "done when" line has been **shown**, and the documents match the code.
 
@@ -25,18 +25,18 @@ Work on one milestone at a time, on its own branch. A milestone is finished when
 
 **Done when:** 20 workers claim 1,000 jobs exactly once each, 50 times in a row (`make test-claim`).
 
-Until milestone 2, a failed job becomes dead at once, and a job stays `running` if its worker crashes.
-
 ## 2. Failures
 
-- [ ] Claim tokens, expiry and the recovery loop
-- [ ] `job_attempts`
-- [ ] Signed requests to handlers, and rules for each reply
-- [ ] Retry delays and dead jobs
-- [ ] List and requeue
-- [ ] Fake handler with controllable failures
+- [x] Claim tokens, expiry and the recovery loop
+- [x] `job_attempts`
+- [x] Signed requests to handlers, and rules for each reply
+- [x] Retry delays and dead jobs
+- [x] List and requeue
+- [x] Fake handler with controllable failures
 
 **Done when:** a killed worker's job is recovered, and its late result is rejected.
+
+Until milestone 3, stopping the service waits for running handlers, which can take up to 120 seconds.
 
 ## 3. Clean shutdown
 

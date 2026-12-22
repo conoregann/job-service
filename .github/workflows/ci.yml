@@ -36,6 +36,7 @@ jobs:
           DATABASE_URL: postgres://jobs:jobs@localhost:5440/jobs?sslmode=disable
           LISTEN_ADDR: localhost:8090
           API_KEYS: local:ed5a18fb8f807f996d649e379d3f35f39c543a91bdbf88c492f2ebd10d4df86c
+          HANDLERS: '{"demo.task": {"url": "http://localhost:8091", "secret": "ci"}}'
         run: |
           go build -o bin/job-service ./cmd/job-service
           ./bin/job-service & pid=$!
