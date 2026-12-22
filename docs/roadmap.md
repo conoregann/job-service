@@ -49,7 +49,7 @@ Work on one milestone at a time, on its own branch. A milestone is finished when
 - [x] Budget alert first
 - [x] Settle the [public address](infrastructure.md#the-public-address)
 - [ ] Terraform for everything in Google Cloud
-- [ ] Container image, HTTPS and secrets
+- [x] Container image, HTTPS and secrets
 - [ ] Deployment without stored keys, and a tested rollback
 - [ ] Metrics, dashboard, alerts and outside uptime check
 - [ ] Nightly backup and a timed restore

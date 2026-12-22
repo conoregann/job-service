@@ -82,6 +82,7 @@ Terraform manages the machine, disk, network, firewall, identities, image store,
   gcloud storage buckets update gs://job-service-518510-terraform --versioning
   gcloud services enable cloudresourcemanager.googleapis.com cloudbilling.googleapis.com --project=job-service-518510
   ```
+- The Cloudflare Tunnel is also set up by hand. It has one route, from `jobs.conor.studio` to `http://job-service:8090`.
 - CI checks formatting and validity. Changes are planned and applied by a person at first.
 - The disk and backup bucket are protected from accidental deletion.
 - Use one folder and no modules. There is only one environment.
