@@ -4,7 +4,7 @@
 
 A background job service for apps with slow or unreliable work. It saves each job, runs it, retries failures and keeps the ones that need a person.
 
-> **Status: foundation.** The design is written, and the server, database and tests are in place. It doesn't accept or run jobs yet. See the [roadmap](docs/roadmap.md).
+> **Status: milestone 1 of 8, in progress.** You can submit and read jobs, but they don't run yet. See the [roadmap](docs/roadmap.md).
 
 ## How it will work
 
@@ -31,6 +31,15 @@ make run
 ```
 
 Then open [localhost:8090/readyz](http://localhost:8090/readyz). It says `ready` when the database is connected.
+
+Submit a job:
+
+```sh
+curl localhost:8090/v1/jobs \
+  -H 'Authorization: Bearer local-dev-key' \
+  -H 'Idempotency-Key: first-job' \
+  -d '{"kind": "demo.noop", "payload": {}}'
+```
 
 Run the tests with `make test`. They use the same local PostgreSQL, and create and remove their own databases.
 

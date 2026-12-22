@@ -1,8 +1,10 @@
 # API
 
-There are two contracts: how **clients** submit jobs, and how **handlers** receive them. Neither is built yet. Milestone 1 adds submitting and reading.
+There are two contracts: how **clients** submit jobs, and how **handlers** receive them. Submitting and reading are built. Handler requests arrive in milestone 2, so for now the only kind of job is `demo.noop`, which does nothing.
 
 ## For clients
+
+Keys are set in `API_KEYS` as `client:hash` pairs separated by commas, where the hash is the SHA-256 of the key in hex. A client can have two keys while one is being replaced.
 
 Send `Authorization: Bearer <key>` with every request. Each key belongs to one client, and a client can see only its own jobs.
 
@@ -28,11 +30,11 @@ Content-Type: application/json
 |---|---|
 | `201 Created` | Saved. The body is the job |
 | `200 OK` | Already submitted with this key. The body is the original job in its current state |
-| `400` | Not valid JSON, an unknown kind or a missing key |
+| `400` | Not valid JSON, an unknown kind, or a missing or overlong key. Keys can be up to 200 characters |
 | `401` | Missing or wrong API key |
 | `409` | This key was used for a different job |
 | `413` | Body larger than 64 KB |
-| `429` | The client has 10,000 unfinished jobs. Wait and try again |
+| `429` | The client has about 10,000 unfinished jobs. Wait and try again. Repeats of saved jobs still get `200` |
 | `503` | The database is unavailable. **Nothing was saved, or the reply was lost.** Send the same request again |
 
 If a client gets no reply, it should repeat the request with the **same key**. That is the reason for having one.
@@ -52,6 +54,8 @@ If a client gets no reply, it should repeat the request with the **same key**. T
   "last_error": "handler returned 503"
 }
 ```
+
+`attempts`, `max_attempts` and `last_error` arrive in milestone 2.
 
 The payload isn't returned, because clients already have it and it may be sensitive.
 

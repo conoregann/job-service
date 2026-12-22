@@ -2,18 +2,53 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/conoregann/job-service/internal/job"
 )
 
-type fakeDatabase struct{ err error }
+var errDown = errors.New("connection refused")
 
-func (f fakeDatabase) Ping(context.Context) error { return f.err }
+type fakeStore struct {
+	created bool
+	err     error
+	got     job.Request // what Submit received
+	client  string      // what Get received
+}
+
+func (f *fakeStore) Ping(context.Context) error { return f.err }
+
+func (f *fakeStore) Submit(_ context.Context, r job.Request) (job.Job, bool, error) {
+	f.got = r
+	return job.Job{ID: "id", Kind: r.Kind, Payload: r.Payload, Status: job.Queued}, f.created, f.err
+}
+
+func (f *fakeStore) Get(_ context.Context, client, id string) (job.Job, error) {
+	f.client = client
+	return job.Job{ID: id, Payload: json.RawMessage(`{"secret": 1}`)}, f.err
+}
+
+func newAPI(store Store) http.Handler {
+	keys := []Key{{"a", sha256.Sum256([]byte("key-a"))}, {"b", sha256.Sum256([]byte("key-b"))}}
+	return New(store, keys, []string{"test"})
+}
+
+func errorCode(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body struct{ Error struct{ Code string } }
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q: %v", w.Body, err)
+	}
+	return body.Error.Code
+}
 
 func TestHealth(t *testing.T) {
-	down := errors.New("connection refused")
 	tests := []struct {
 		name string
 		path string
@@ -21,17 +56,120 @@ func TestHealth(t *testing.T) {
 		want int
 	}{
 		{"healthy", "/healthz", nil, http.StatusOK},
-		{"healthy without a database", "/healthz", down, http.StatusOK},
+		{"healthy without a database", "/healthz", errDown, http.StatusOK},
 		{"ready", "/readyz", nil, http.StatusOK},
-		{"not ready without a database", "/readyz", down, http.StatusServiceUnavailable},
+		{"not ready without a database", "/readyz", errDown, http.StatusServiceUnavailable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			New(fakeDatabase{tt.err}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, tt.path, nil))
+			newAPI(&fakeStore{err: tt.err}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, tt.path, nil))
 			if w.Code != tt.want {
 				t.Errorf("status = %d, want %d", w.Code, tt.want)
 			}
 		})
+	}
+}
+
+func TestAuthentication(t *testing.T) {
+	for header, want := range map[string]int{
+		"":              http.StatusUnauthorized,
+		"key-a":         http.StatusUnauthorized,
+		"Bearer ":       http.StatusUnauthorized,
+		"Bearer wrong":  http.StatusUnauthorized,
+		"Bearer key-b":  http.StatusOK,
+		"Bearer key-b ": http.StatusUnauthorized,
+	} {
+		store := &fakeStore{}
+		r := httptest.NewRequest(http.MethodGet, "/v1/jobs/1", nil)
+		r.Header.Set("Authorization", header)
+		w := httptest.NewRecorder()
+		newAPI(store).ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("%q: status = %d, want %d", header, w.Code, want)
+		}
+		if want == http.StatusOK && store.client != "b" {
+			t.Errorf("%q: client = %q, want b", header, store.client)
+		}
+	}
+}
+
+func TestSubmit(t *testing.T) {
+	const good = `{"kind": "test", "payload": {"n": 1}}`
+	tests := []struct {
+		name  string
+		key   string
+		body  string
+		store fakeStore
+		want  int
+		code  string
+	}{
+		{"new", "1", good, fakeStore{created: true}, 201, ""},
+		{"repeat", "1", good, fakeStore{}, 200, ""},
+		{"no key", "", good, fakeStore{}, 400, "invalid_key"},
+		{"long key", strings.Repeat("k", 201), good, fakeStore{}, 400, "invalid_key"},
+		{"not JSON", "1", `{`, fakeStore{}, 400, "invalid_body"},
+		{"two values", "1", good + good, fakeStore{}, 400, "invalid_body"},
+		{"unknown kind", "1", `{"kind": "x", "payload": {}}`, fakeStore{}, 400, "unknown_kind"},
+		{"no payload", "1", `{"kind": "test"}`, fakeStore{}, 400, "invalid_payload"},
+		{"list payload", "1", `{"kind": "test", "payload": []}`, fakeStore{}, 400, "invalid_payload"},
+		{"too large", "1", `{"kind": "` + strings.Repeat("x", maxBody) + `"}`, fakeStore{}, 413, "too_large"},
+		{"conflict", "1", good, fakeStore{err: job.ErrKeyConflict}, 409, "key_conflict"},
+		{"at the limit", "1", good, fakeStore{err: job.ErrTooMany}, 429, "too_many_jobs"},
+		{"can't be stored", "1", good, fakeStore{err: job.ErrInvalid}, 400, "invalid_payload"},
+		{"database down", "1", good, fakeStore{err: errDown}, 503, "unavailable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/v1/jobs", strings.NewReader(tt.body))
+			r.Header.Set("Authorization", "Bearer key-a")
+			r.Header.Set("Idempotency-Key", tt.key)
+			w := httptest.NewRecorder()
+			newAPI(&tt.store).ServeHTTP(w, r)
+			if w.Code != tt.want {
+				t.Fatalf("status = %d, want %d. Body: %s", w.Code, tt.want, w.Body)
+			}
+			if tt.code != "" {
+				if got := errorCode(t, w); got != tt.code {
+					t.Errorf("code = %q, want %q", got, tt.code)
+				}
+				return
+			}
+			got := tt.store.got
+			if got.Client != "a" || got.Key != "1" || got.Kind != "test" || string(got.Payload) != `{"n": 1}` {
+				t.Errorf("stored %+v", got)
+			}
+			if strings.Contains(w.Body.String(), "payload") {
+				t.Errorf("reply contains the payload: %s", w.Body)
+			}
+		})
+	}
+}
+
+func TestGetErrors(t *testing.T) {
+	for err, want := range map[error]int{job.ErrNotFound: 404, errDown: 503} {
+		r := httptest.NewRequest(http.MethodGet, "/v1/jobs/1", nil)
+		r.Header.Set("Authorization", "Bearer key-a")
+		w := httptest.NewRecorder()
+		newAPI(&fakeStore{err: err}).ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("%v: status = %d, want %d", err, w.Code, want)
+		}
+	}
+}
+
+func TestParseKeys(t *testing.T) {
+	hash := strings.Repeat("ab", sha256.Size)
+	keys, err := ParseKeys("a:" + hash + ", a:" + hash)
+	if err != nil || len(keys) != 2 || keys[1].Client != "a" {
+		t.Errorf("keys = %v, error = %v", keys, err)
+	}
+	for _, bad := range []string{"", "a", ":" + hash, "a:my-secret-key", "a:abcd", "a:" + hash + ","} {
+		_, err := ParseKeys(bad)
+		if err == nil {
+			t.Errorf("%q was accepted", bad)
+		} else if strings.Contains(err.Error(), "my-secret-key") {
+			t.Errorf("error repeats the key: %v", err)
+		}
 	}
 }

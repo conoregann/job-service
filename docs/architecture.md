@@ -89,10 +89,13 @@ sequenceDiagram
 ```text
 cmd/job-service/       starts the program
 internal/httpapi/      API and health checks
+internal/job/          the job itself, and shared errors
 internal/postgres/     connection, migrations and queries
+internal/postgrestest/ a separate database for each test
+internal/worker/       claims jobs and runs their handlers
 ```
 
-Workers and the admin page will get their own packages when they are built. Everything is under `internal/` because this is a service and not a library.
+The admin page will get its own package when it is built. Everything is under `internal/` because this is a service and not a library.
 
 ## Limits, and what breaks first
 

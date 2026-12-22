@@ -1,0 +1,46 @@
+// Package job defines a job and the errors shared by the code that handles it.
+package job
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+)
+
+type Status string
+
+const (
+	Queued    Status = "queued"
+	Running   Status = "running"
+	Succeeded Status = "succeeded"
+	Dead      Status = "dead"
+)
+
+// Job is one piece of work. The payload is left out of API replies because
+// clients already have it and it may be sensitive.
+type Job struct {
+	ID         string          `json:"id"`
+	Kind       string          `json:"kind"`
+	Payload    json.RawMessage `json:"-"`
+	Status     Status          `json:"status"`
+	RunAt      time.Time       `json:"run_at"`
+	CreatedAt  time.Time       `json:"created_at"`
+	FinishedAt *time.Time      `json:"finished_at"`
+}
+
+// Request is a client's request to run a job.
+type Request struct {
+	Client  string
+	Key     string
+	Kind    string
+	Payload json.RawMessage
+}
+
+var (
+	ErrNotFound    = errors.New("job not found")
+	ErrKeyConflict = errors.New("idempotency key was used for a different job")
+	ErrTooMany     = errors.New("client has too many unfinished jobs")
+	ErrInvalid     = errors.New("job can't be stored")
+	ErrNoneDue     = errors.New("no job is due")
+	ErrNotRunning  = errors.New("job is not running")
+)
