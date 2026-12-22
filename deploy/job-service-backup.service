@@ -1,0 +1,6 @@
+[Unit]
+Description=Copy the job service's database to Cloud Storage
+
+[Service]
+Type=oneshot
+ExecStart=/opt/job-service/current/backup.sh

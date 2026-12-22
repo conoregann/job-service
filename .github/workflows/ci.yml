@@ -86,7 +86,7 @@ jobs:
       - name: Release it on the server
         run: |
           release=/opt/job-service/releases/$TAG
-          tar -C deploy -cf - compose.yaml deploy.sh |
+          tar -C deploy -cf - . |
             gcloud compute ssh job-service --zone us-east1-b --project job-service-518510 \
               --tunnel-through-iap --ssh-key-expire-after 15m --quiet \
               --command "sudo mkdir -p $release && sudo tar -C $release --no-same-owner -xf - && sudo $release/deploy.sh"

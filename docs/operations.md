@@ -66,11 +66,24 @@ One screen, top to bottom: **is it healthy** (start delay, oldest overdue job, d
 3. Start it again. Workers reconnect without help.
 4. If the data is damaged, stop the service, keep a copy of the disk, then restore the latest backup.
 
+### Restoring a backup
+
+Run this on your own computer, because the machine isn't allowed to read backups. The current database is kept under another name.
+
+```bash
+gcloud storage ls gs://job-service-518510-backups
+gcloud storage cat gs://job-service-518510-backups/<name> |
+  gcloud compute ssh job-service --zone us-east1-b --tunnel-through-iap \
+    --command 'sudo /opt/job-service/current/restore.sh'
+```
+
+Check the restored jobs, then remove the old copy with `dropdb`. To make a backup now, run `sudo systemctl start job-service-backup` on the machine.
+
 ### The machine is gone
 
 1. Create it again with Terraform.
-2. Restore the latest backup before starting the service.
-3. Point the address at the new machine, and run the checks after a release.
+2. Run the last deployment on GitHub again. The tunnel connects by itself, so the address doesn't change.
+3. [Restore the latest backup](#restoring-a-backup), then run the checks after a release.
 4. Record how long it took, and which jobs were lost.
 
 ### A release went wrong
