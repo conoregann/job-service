@@ -14,3 +14,10 @@ if ! docker compose version >/dev/null 2>&1; then
   apt-get update
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends docker.io docker-cli docker-compose
 fi
+
+# Debian's Docker 26 doesn't translate IPv6 addresses by default. Without this,
+# containers can't reach the internet, as the server has no public IPv4.
+if [ ! -f /etc/docker/daemon.json ]; then
+  echo '{"experimental": true, "ip6tables": true}' >/etc/docker/daemon.json
+  systemctl restart docker
+fi

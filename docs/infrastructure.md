@@ -2,7 +2,7 @@
 
 Everything runs on one small Google Cloud machine. That is cheap and easy to understand, and it means a machine failure stops the service. This is a deliberate choice for a small project.
 
-This is the plan for milestone 4, which is in progress. Only the budget alert and Terraform's storage bucket exist so far.
+This is the plan for milestone 4, which is in progress. The server, its network, the budget alert and Terraform's storage bucket exist so far. Nothing is running on the server yet.
 
 ## What runs where
 
@@ -16,19 +16,19 @@ This is the plan for milestone 4, which is in progress. Only the budget alert an
 
 ### Memory
 
-The machine has 1 GB. These are **estimates** to check in milestone 4.
+The machine has 964 MB. The first figure was measured on 22 December 2026 with no containers running. The rest are **estimates** to check in milestone 4.
 
 | Use | Estimate |
 |---|---:|
-| System and Docker | 300 MB |
+| System and Docker | 464 MB (measured) |
 | PostgreSQL | 200 MB |
 | Grafana Alloy | 150 MB |
 | Job service | 100 MB |
 | Caddy | 50 MB |
 | Sample-job generator | 30 MB |
-| **Total** | **830 MB** |
+| **Total** | **994 MB** |
 
-That leaves little room. Set a memory limit on each container, add 1 GB of swap for short peaks, and keep PostgreSQL's connections to about 15. If it doesn't fit, replace Alloy first, as it is the largest optional part.
+That is slightly more than the machine has, so something must shrink or go. Google's own background agents and Caddy, which the tunnel may replace, are the first to look at. Set a memory limit on each container, add 1 GB of swap for short peaks, and keep PostgreSQL's connections to about 15. If it doesn't fit, replace Alloy first, as it is the largest optional part.
 
 ### Processor
 
@@ -56,10 +56,10 @@ Google charges $0.005 an hour for a public IPv4 address in use, which is **about
 | Option | Cost | Trade-off |
 |---|---|---|
 | **A. Pay for the address** | About $3.65 a month | Simple and conventional |
-| **B. IPv6 only, with Cloudflare Tunnel for visitors** | Expected $0, not confirmed | Every service it calls must support IPv6. More parts to run |
+| **B. IPv6 only, with Cloudflare Tunnel for visitors** | Expected $0, to confirm on the first bill | Every service it calls must support IPv6. More parts to run |
 | **C. No public address, with Google's NAT for outgoing traffic** | More than A | Better isolation, but no saving |
 
-**Decision: B,** to keep the project free. Google doesn't charge for external IPv6 addresses. The machine also has a private IPv4 address, which is free and is used by Google's SSH proxy. Nothing can connect from the internet except through that proxy. If image downloads, Grafana or the tunnel fail over IPv6 after half a day of trying, reconsider A before paying for anything.
+**Decision: B,** to keep the project free. Google doesn't charge for external IPv6 addresses. The machine also has a private IPv4 address, which is free and is used by Google's SSH proxy. Nothing can connect from the internet except through that proxy. On 22 December 2026 the server reached Docker Hub, Artifact Registry, Secret Manager, Cloud Storage, Debian, Cloudflare and Grafana over IPv6, and both tunnel addresses accepted a connection. Containers also need Docker's IPv6 address translation, which Debian's version leaves off, so the startup script turns it on.
 
 Email to Order's host, Render, had no IPv6 address when checked on 22 December 2026. The likely answer is a proxied Cloudflare address in front of it, to be tested before milestone 6.
 
