@@ -49,7 +49,7 @@ Gemini's free tier may use submitted content to improve Google's products. Only 
 | Identity | May do |
 |---|---|
 | Machine | Read its own secrets, pull images, add backups. It can't delete or overwrite backups |
-| GitHub deployment | Push images and connect to this one machine |
+| GitHub deployment | Push images, and sign in to this one machine as an administrator. It works only from this repository's `main` branch. **Anyone who can change `main` can therefore control the machine and read its secrets** |
 | Operator | Everything, with two-step verification |
 
 ## Accepted risks

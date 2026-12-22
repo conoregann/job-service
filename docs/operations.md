@@ -75,9 +75,15 @@ One screen, top to bottom: **is it healthy** (start delay, oldest overdue job, d
 
 ### A release went wrong
 
-1. Start the previous image.
-2. Check readiness, then submit a test job.
-3. Fix the problem through a normal change. Don't edit the machine by hand.
+1. If the new version never became ready, the release script has already gone back. Its log is in the failed GitHub run.
+2. If it is ready but misbehaves, start an older version on the machine. The registry keeps the newest three.
+
+   ```bash
+   ls /opt/job-service/releases
+   sudo /opt/job-service/releases/<commit>/deploy.sh
+   ```
+3. Check readiness, then submit a test job.
+4. Fix the problem through a normal change. Don't edit the machine by hand.
 
 ## After every release
 

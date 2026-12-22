@@ -94,8 +94,7 @@ flowchart LR
     merge[Merge to main] --> test[Tests]
     test --> build[Build image]
     build --> push[Artifact Registry]
-    push --> migrate[Migrate database]
-    migrate --> swap[Replace container]
+    push --> swap[Replace container, which migrates the database]
     swap --> check{Ready?}
     check -->|yes| done[Done]
     check -->|no| undo[Start previous image]
@@ -104,6 +103,7 @@ flowchart LR
 - Images are named after the commit, so what is running is always known.
 - GitHub signs in with Workload Identity Federation: short-lived access and no stored key.
 - Replacing the only container causes **a short interruption, usually a few seconds**. If handlers are still running, it can take up to 45 seconds. Clients retry with the same key, so no job is lost.
+- A release that isn't ready after about 30 seconds is undone by [the release script](../deploy/deploy.sh). In a local test, a broken version was replaced by the previous one 34 seconds after its release began.
 - Undoing a release restores the previous program, not the database. Migrations must therefore work with both versions.
 
 ## Backups
