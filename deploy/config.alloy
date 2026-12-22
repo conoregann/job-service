@@ -1,0 +1,57 @@
+// Sends metrics from the service and the machine to Grafana Cloud every minute.
+
+prometheus.scrape "service" {
+	targets         = [{"__address__" = "job-service:8092", "instance" = "server"}]
+	job_name        = "job-service"
+	scrape_interval = "60s"
+	forward_to      = [prometheus.remote_write.grafana.receiver]
+}
+
+// Memory and processor figures cover the whole machine, even in a container.
+// /metrics is a folder on the machine's disk, so it shows how full the disk is.
+prometheus.exporter.unix "machine" {
+	set_collectors = ["cpu", "filesystem", "meminfo", "textfile"]
+
+	textfile {
+		directory = "/metrics"
+	}
+}
+
+prometheus.scrape "machine" {
+	targets         = prometheus.exporter.unix.machine.targets
+	job_name        = "machine"
+	scrape_interval = "60s"
+	forward_to      = [prometheus.relabel.machine.receiver]
+}
+
+// Keeps only what the dashboard and alerts use.
+prometheus.relabel "machine" {
+	rule {
+		source_labels = ["__name__"]
+		regex         = "backup_last_success_timestamp_seconds|node_cpu_seconds_total|node_filesystem_(avail|size)_bytes|node_memory_(MemAvailable|MemTotal|SwapFree|SwapTotal)_bytes|up"
+		action        = "keep"
+	}
+	// The other mounts are on the same disk, or aren't on a disk.
+	rule {
+		source_labels = ["__name__", "mountpoint"]
+		regex         = "node_filesystem_.+;(/|/etc/.+)"
+		action        = "drop"
+	}
+
+	rule {
+		target_label = "instance"
+		replacement  = "server"
+	}
+	forward_to = [prometheus.remote_write.grafana.receiver]
+}
+
+prometheus.remote_write "grafana" {
+	endpoint {
+		url = sys.env("GRAFANA_URL")
+
+		basic_auth {
+			username = sys.env("GRAFANA_USER")
+			password = sys.env("GRAFANA_TOKEN")
+		}
+	}
+}

@@ -35,7 +35,7 @@ const (
 type Store interface {
 	Claim(ctx context.Context, lease time.Duration) (job.Job, error)
 	Finish(context.Context, job.Job, job.Result) (job.Status, error)
-	Recover(context.Context) (int64, error)
+	Recover(context.Context) ([]job.Job, error)
 }
 
 // Handler does the work of one job.
@@ -50,6 +50,7 @@ func Run(ctx context.Context, store Store, handle Handler, count int, interval t
 	saveCtx, cancelSave := outlive(ctx, stopTimeout+saveTimeout)
 	defer cancelSave()
 
+	workersTotal.Set(float64(count))
 	var running sync.WaitGroup
 	for range count {
 		running.Go(func() { loop(ctx, handleCtx, saveCtx, store, handle, interval) })
@@ -99,8 +100,14 @@ func claim(ctx context.Context, store Store) (job.Job, error) {
 }
 
 func work(handleCtx, leaseCtx context.Context, store Store, handle Handler, claimed job.Job) {
+	workersBusy.Inc()
+	defer workersBusy.Dec()
+	startDelay.Observe(time.Since(claimed.RunAt).Seconds())
+
 	handlerCtx, cancel := context.WithTimeout(handleCtx, handlerTimeout)
+	started := time.Now()
 	result := handle(handlerCtx, claimed)
+	handlerDuration.WithLabelValues(claimed.Kind).Observe(time.Since(started).Seconds())
 	if result.Error != "" && result.HTTPStatus == 0 && errors.Is(handlerCtx.Err(), context.Canceled) {
 		result = job.Result{Error: "service stopped", Released: true}
 	}
@@ -115,6 +122,13 @@ func work(handleCtx, leaseCtx context.Context, store Store, handle Handler, clai
 		log.Error("result not saved", "error", err)
 		return
 	}
+	outcome := "succeeded"
+	if result.Released {
+		outcome = "released"
+	} else if result.Error != "" {
+		outcome = "failed"
+	}
+	countAttempt(claimed.Kind, outcome, status)
 	// The error can contain the handler's reply, so it is stored but not logged.
 	log.Info("attempt finished", "status", status, "http_status", result.HTTPStatus)
 }
@@ -144,13 +158,16 @@ func retryDelay(attempt int) time.Duration {
 func recoverLoop(ctx context.Context, store Store) {
 	for ctx.Err() == nil {
 		queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
-		count, err := store.Recover(queryCtx)
+		recovered, err := store.Recover(queryCtx)
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			slog.Error("recovery failed", "error", err)
 		}
-		if count > 0 {
-			slog.Warn("recovered expired claims", "count", count)
+		for _, j := range recovered {
+			countAttempt(j.Kind, "expired", j.Status)
+		}
+		if len(recovered) > 0 {
+			slog.Warn("recovered expired claims", "count", len(recovered))
 		}
 		wait(ctx, recoveryInterval)
 	}

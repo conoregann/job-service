@@ -11,6 +11,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
 	"github.com/conoregann/job-service/internal/job"
 )
 
@@ -19,6 +23,15 @@ const (
 	requestTimeout = 5 * time.Second
 	maxBody        = 64 << 10
 	maxKeyLength   = 200
+)
+
+var (
+	submittedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "jobs_submitted_total", Help: "New jobs saved. Repeated requests aren't counted.",
+	}, []string{"kind"})
+	requestDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name: "http_request_duration_seconds", Help: "Time to answer a request.",
+	}, []string{"route", "code"})
 )
 
 // Store is what the API needs from the database.
@@ -40,14 +53,19 @@ type api struct {
 func New(store Store, keys []Key, kinds []string) http.Handler {
 	a := api{store, keys, kinds}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+	// The label is the route's pattern and never the path, which can hold an ID.
+	handle := func(route string, h http.HandlerFunc) {
+		mux.Handle(route, promhttp.InstrumentHandlerDuration(
+			requestDuration.MustCurryWith(prometheus.Labels{"route": route}), h))
+	}
+	handle("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, "ok\n")
 	})
-	mux.HandleFunc("GET /readyz", a.ready)
-	mux.HandleFunc("POST /v1/jobs", a.withClient(a.submit))
-	mux.HandleFunc("GET /v1/jobs", a.withClient(a.list))
-	mux.HandleFunc("GET /v1/jobs/{id}", a.withClient(a.get))
-	mux.HandleFunc("POST /v1/jobs/{id}/requeue", a.withClient(a.requeue))
+	handle("GET /readyz", a.ready)
+	handle("POST /v1/jobs", a.withClient(a.submit))
+	handle("GET /v1/jobs", a.withClient(a.list))
+	handle("GET /v1/jobs/{id}", a.withClient(a.get))
+	handle("POST /v1/jobs/{id}/requeue", a.withClient(a.requeue))
 	return mux
 }
 
@@ -123,6 +141,7 @@ func (a api) submit(w http.ResponseWriter, r *http.Request, client string) {
 	case err != nil:
 		unavailable(w, err)
 	case created:
+		submittedTotal.WithLabelValues(input.Kind).Inc()
 		reply(w, http.StatusCreated, saved)
 	default:
 		reply(w, http.StatusOK, saved)

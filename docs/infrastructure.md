@@ -25,7 +25,7 @@ The machine has 964 MB. This was measured on 22 December 2026, just after the fi
 | Cloudflare Tunnel | 43 MB |
 | Job service | 17 MB |
 | Fake handler | 9 MB |
-| Grafana Alloy (estimate) | 150 MB |
+| Grafana Alloy (estimate, 55 MB in a local test) | 150 MB |
 | Sample-job generator (estimate) | 30 MB |
 | **Total** | **774 MB** |
 

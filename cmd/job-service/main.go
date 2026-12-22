@@ -12,6 +12,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
 	"github.com/conoregann/job-service/internal/handler"
 	"github.com/conoregann/job-service/internal/httpapi"
 	"github.com/conoregann/job-service/internal/postgres"
@@ -86,9 +89,14 @@ func run() error {
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	failed := make(chan error, 1)
+	failed := make(chan error, 2)
 	go func() { failed <- server.ListenAndServe() }()
 	slog.Info("listening", "addr", addr)
+	// A separate port, because metrics must not be reachable from the internet.
+	if metricsAddr := os.Getenv("METRICS_ADDR"); metricsAddr != "" {
+		prometheus.MustRegister(jobs)
+		go func() { failed <- http.ListenAndServe(metricsAddr, promhttp.Handler()) }()
+	}
 
 	select {
 	case err := <-failed:

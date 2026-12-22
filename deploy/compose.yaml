@@ -34,6 +34,7 @@ services:
     environment:
       DATABASE_URL: postgres://jobs:${POSTGRES_PASSWORD:?}@postgres:5432/jobs?sslmode=disable
       LISTEN_ADDR: ":8090"
+      METRICS_ADDR: ":8092"
       API_KEYS: ${API_KEYS:?}
       HANDLERS: '{"demo.task": {"url": "http://fake-handler:8091", "secret": "${HANDLER_SECRET:?}"}}'
     # Reachable only from the server itself, for the check after a release.
@@ -64,6 +65,21 @@ services:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
       TUNNEL_EDGE_IP_VERSION: "6"
     mem_limit: 80m
+
+  metrics:
+    <<: *defaults
+    image: grafana/alloy:v1.23.0
+    command: run /etc/alloy/config.alloy --disable-reporting
+    environment:
+      GOMEMLIMIT: 130MiB
+      GRAFANA_URL: ${GRAFANA_URL:?}
+      GRAFANA_USER: ${GRAFANA_USER:?}
+      GRAFANA_TOKEN: ${GRAFANA_TOKEN:?}
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      # backup.sh leaves the time of the last backup here.
+      - /var/lib/job-service:/metrics:ro
+    mem_limit: 180m
 
 networks:
   default:

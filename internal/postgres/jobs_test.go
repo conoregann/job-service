@@ -13,6 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
 	"github.com/conoregann/job-service/internal/job"
 	"github.com/conoregann/job-service/internal/postgrestest"
 )
@@ -261,12 +264,12 @@ func TestLateResultIsRejected(t *testing.T) {
 	jobs, pool := newJobs(t, 100)
 	saved := submit(t, jobs, "1")
 	late := claim(t, jobs)
-	if count, err := jobs.Recover(t.Context()); err != nil || count != 0 {
-		t.Fatalf("recovered %d claims that had not expired, error = %v", count, err)
+	if got, err := jobs.Recover(t.Context()); err != nil || len(got) != 0 {
+		t.Fatalf("recovered %d claims that had not expired, error = %v", len(got), err)
 	}
 	exec(t, pool, "UPDATE jobs SET lease_expires_at = now()")
-	if count, err := jobs.Recover(t.Context()); err != nil || count != 1 {
-		t.Fatalf("recovered %d claims, error = %v, want 1", count, err)
+	if got, err := jobs.Recover(t.Context()); err != nil || len(got) != 1 {
+		t.Fatalf("recovered %d claims, error = %v, want 1", len(got), err)
 	}
 	if found := get(t, jobs, saved.ID); found.Status != job.Queued {
 		t.Fatalf("recovered job is %s, want queued", found.Status)
@@ -483,5 +486,46 @@ func TestClaimIgnoresOtherStates(t *testing.T) {
 		('a', 'test', '{}', '3', 'dead', now(), NULL, NULL)`)
 	if claimed, err := jobs.Claim(t.Context(), time.Minute); !errors.Is(err, job.ErrNoneDue) {
 		t.Errorf("claimed %+v, error = %v, want %v", claimed, err, job.ErrNoneDue)
+	}
+}
+
+func TestQueueMetrics(t *testing.T) {
+	jobs, pool := newJobs(t, 10)
+	exec(t, pool, `
+		INSERT INTO jobs (client, idempotency_key, kind, payload, status, run_at, finished_at) VALUES
+			('a', '1', 'test', '{}', 'queued', now() - interval '90 seconds', NULL),
+			('a', '2', 'test', '{}', 'queued', now() + interval '1 hour', NULL),
+			('a', '3', 'test', '{}', 'dead', now() - interval '1 day', now()),
+			('a', '4', 'test', '{}', 'succeeded', now() - interval '1 day', now())`)
+	want := `
+		# HELP jobs_current Jobs that haven't succeeded.
+		# TYPE jobs_current gauge
+		jobs_current{status="dead"} 1
+		jobs_current{status="queued"} 2
+		jobs_current{status="running"} 0
+	`
+	if err := testutil.CollectAndCompare(jobs, strings.NewReader(want), "jobs_current"); err != nil {
+		t.Error(err)
+	}
+	exec(t, pool, "DELETE FROM jobs WHERE idempotency_key <> '1'")
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(jobs)
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, family := range families {
+		if family.GetName() != "jobs_overdue_oldest_seconds" {
+			continue
+		}
+		if got := family.GetMetric()[0].GetGauge().GetValue(); got < 90 || got > 100 {
+			t.Errorf("a job due 90 seconds ago has waited %v seconds", got)
+		}
+	}
+
+	// Without a database, the metrics are missing and not zero.
+	pool.Close()
+	if count := testutil.CollectAndCount(jobs); count != 0 {
+		t.Errorf("%d metrics without a database", count)
 	}
 }

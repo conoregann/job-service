@@ -292,6 +292,60 @@ func TestRestartsUnderLoad(t *testing.T) {
 	t.Logf("%d jobs finished", len(finished))
 }
 
+// Metrics count real jobs, and only the metrics port serves them.
+func TestMetrics(t *testing.T) {
+	_, pool := newDatabase(t)
+	fakeServer := httptest.NewServer(fakehandler.New(secret))
+	defer fakeServer.Close()
+	const addr, metricsAddr = "localhost:18190", "localhost:18192"
+	startService(t, pool, fakeServer.URL, addr, "METRICS_ADDR="+metricsAddr)
+
+	read := func(url string) (int, string) {
+		resp, err := http.Get(url)
+		if err != nil {
+			return 0, ""
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(body)
+	}
+	waitFor(t, "service ready", func() bool { status, _ := read("http://" + addr + "/readyz"); return status == 200 })
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO jobs (client, idempotency_key, kind, payload, status, run_at, finished_at) VALUES
+			('b', '1', 'demo.task', '{}', 'dead', now(), now()),
+			('b', '2', 'demo.task', '{}', 'queued', now() + interval '1 hour', NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := submitHTTP(addr, "1"); err != nil {
+		t.Fatal(err)
+	}
+	var body string
+	waitFor(t, "job counted", func() bool {
+		_, body = read("http://" + metricsAddr + "/metrics")
+		return strings.Contains(body, `jobs_finished_total{kind="demo.task",status="succeeded"} 1`)
+	})
+	for _, want := range []string{
+		`jobs_submitted_total{kind="demo.task"} 1`,
+		`job_attempts_total{kind="demo.task",outcome="succeeded"} 1`,
+		`job_start_delay_seconds_count 1`,
+		`job_handler_duration_seconds_count{kind="demo.task"} 1`,
+		`http_request_duration_seconds_count{code="201",route="POST /v1/jobs"} 1`,
+		`jobs_current{status="dead"} 1`,
+		`jobs_current{status="queued"} 1`,
+		`jobs_current{status="running"} 0`,
+		`jobs_overdue_oldest_seconds 0`,
+		`workers_busy 0`,
+		`workers_total 10`,
+	} {
+		if !strings.Contains(body, want+"\n") {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if status, _ := read("http://" + addr + "/metrics"); status != http.StatusNotFound {
+		t.Errorf("the public port answers /metrics with %d", status)
+	}
+}
+
 func submitHTTP(addr, key string) (string, error) {
 	r, err := http.NewRequest(http.MethodPost, "http://"+addr+"/v1/jobs",
 		strings.NewReader(`{"kind": "demo.task", "payload": {"delay_ms": 100}}`))
@@ -314,7 +368,7 @@ func submitHTTP(addr, key string) (string, error) {
 	return saved.ID, err
 }
 
-func startService(t *testing.T, pool *pgxpool.Pool, handlerURL, addr string) *exec.Cmd {
+func startService(t *testing.T, pool *pgxpool.Pool, handlerURL, addr string, extraEnv ...string) *exec.Cmd {
 	t.Helper()
 	database, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
@@ -326,8 +380,10 @@ func startService(t *testing.T, pool *pgxpool.Pool, handlerURL, addr string) *ex
 		"RUN_AS_SERVICE=1",
 		"DATABASE_URL="+database.String(),
 		"LISTEN_ADDR="+addr,
+		"METRICS_ADDR=",
 		fmt.Sprintf("API_KEYS=a:%x", sha256.Sum256([]byte("key"))),
 		"HANDLERS="+handlerConfig(handlerURL))
+	service.Env = append(service.Env, extraEnv...)
 	service.Stdout, service.Stderr = t.Output(), t.Output()
 	if err := service.Start(); err != nil {
 		t.Fatal(err)
