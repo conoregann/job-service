@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** milestone 4 is done, and the service runs on Google Cloud. Milestone 5, the admin page, is built. Milestone 6, Email to Order, is next.
+**Now:** the service runs on Google Cloud. Milestone 5, the admin page, is live. Milestone 6, Email to Order, is built and waiting to be turned on.
 
 Work on one milestone at a time, on its own branch. A milestone is finished when its "done when" line has been **shown**, and the documents match the code.
 
@@ -58,7 +58,7 @@ Work on one milestone at a time, on its own branch. A milestone is finished when
 
 **Done when:** a merge deploys itself, a test alert arrives and a backup has been restored.
 
-The **30-day run** can start once this is stable, alongside milestones 5 to 7. Note the dates of every planned test.
+The **30-day run** started on 23 December 2026, alongside milestones 5 to 7. Note the dates of every planned test.
 
 ## 5. Admin page
 
@@ -71,8 +71,8 @@ The **30-day run** can start once this is stable, alongside milestones 5 to 7. N
 
 ## 6. Email to Order
 
-- [ ] Changes listed in [Email to Order](email-to-order.md)
-- [ ] Repeat, lost-reply and slow-start tests
+- [x] Changes listed in [Email to Order](email-to-order.md)
+- [x] Repeat, lost-reply and slow-start tests
 - [ ] Enable it on the hosted demo
 
 **Done when:** a repeated job creates only one extraction, even after a slow start.

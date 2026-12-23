@@ -34,14 +34,14 @@ The service accepts requests from the internet and makes requests to other syste
 ## Secrets
 
 - Never commit secrets. `.env` is ignored, and `.env.example` holds local placeholders only.
-- Production secrets live together in one Secret Manager secret, `job-service-settings`. Terraform creates it empty, and [a script run by hand](../deploy/create-settings.sh) fills it, and [another](../deploy/add-grafana.sh) adds the Grafana token, so the values never reach Terraform's state file.
+- Production secrets live together in one Secret Manager secret, `job-service-settings`. Terraform creates it empty. [A script run by hand](../deploy/create-settings.sh) fills it, [another](../deploy/add-grafana.sh) adds the Grafana token and [a third](../deploy/connect-email-to-order.sh) adds Email to Order's key and signing secret, so the values never reach Terraform's state file.
 - The sample jobs' API key is made afresh by each release and isn't stored anywhere else.
 - Rotate signing secrets by letting handlers accept the old and new secret for a short time.
 - Never log authorisation headers, signatures, payloads or full handler responses.
 
 ## Personal data
 
-Payloads should contain **IDs, not content**. Email to Order sends a draft ID and keeps the customer's email in its own database. This limits what a leak could expose, and means deletion happens in one place.
+Payloads should contain **IDs, not content**. Email to Order sends a draft ID and a request ID, and keeps the customer's email in its own database. This limits what a leak could expose, and means deletion happens in one place.
 
 Gemini's free tier may use submitted content to improve Google's products. Only made-up orders go through it.
 
