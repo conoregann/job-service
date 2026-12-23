@@ -47,6 +47,7 @@ Checked against the providers' pages on **21 December 2026**. Check again before
 | Artifact Registry | 0.5 GB | Three newest images |
 | Secret Manager | 6 active versions, 10,000 reads | One, or two while changing it |
 | Cloud Storage | 5 GB in the same regions | 14 backups |
+| [Uptime checks](https://cloud.google.com/stackdriver/pricing) | 1,000,000 | About 130,000. Alerts on them are free too |
 | [Grafana Cloud](https://grafana.com/pricing/) | 10,000 active series, kept for 14 days | A few hundred series |
 | [Public IPv4 address](https://cloud.google.com/vpc/network-pricing) | **One hour only** | All month. See below |
 

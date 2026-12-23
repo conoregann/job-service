@@ -51,7 +51,7 @@ The payload of a `demo.task` job chooses what happens:
 | `drop` | Close the connection instead of sending that status |
 | `lose_reply` | Do the work, then close the connection |
 
-The same handler powers the public samples and load tests, so neither uses paid services.
+The same handler powers the public samples and load tests, so neither uses paid services. On the server, one sample job is submitted each minute as the client `samples`. In every ten, one fails once, one fails twice and one takes 8 seconds, but all succeed in the end.
 
 ## Load test
 

@@ -39,11 +39,11 @@ An alert should mean "a person needs to do something". Everything else belongs o
 | **No metrics** | None for 10 minutes | Is the machine or only Alloy down? |
 | **Queue stuck** | Oldest overdue job is over 60 seconds for 5 minutes | Are workers busy, or stopped? |
 | **Many failures** | Over 50% of attempts fail for 15 minutes, with at least 10 attempts | Which kind, and what error? |
-| **New dead job** | Any dead job that isn't a planned sample failure | Its attempts and last error |
+| **New dead job** | Any dead job | Its attempts and last error |
 | **Backup late** | None for 26 hours | Backup log and storage access |
 | **Disk filling** | Over 80% used | Database size, logs and images |
 
-All but the first are in [`grafana.tf`](../infra/grafana.tf). Their rules were checked with made-up data on 23 December 2026. **New dead job** was also caused on purpose that day: it fired 72 seconds after the job died, and Grafana sent the email 30 seconds later. The others haven't been caused for real yet.
+All but the first are in [`grafana.tf`](../infra/grafana.tf). The first is a Google Cloud uptime check in [`uptime.tf`](../infra/uptime.tf), which asks for `/readyz` from three places every minute. Their rules were checked with made-up data on 23 December 2026. **New dead job** was also caused on purpose that day: it fired 72 seconds after the job died, and Grafana sent the email 30 seconds later. The others haven't been caused for real yet.
 
 An unresolved alert is repeated once a day. Grafana only sends emails to members of its organisation.
 

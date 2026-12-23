@@ -35,7 +35,7 @@ services:
       DATABASE_URL: postgres://jobs:${POSTGRES_PASSWORD:?}@postgres:5432/jobs?sslmode=disable
       LISTEN_ADDR: ":8090"
       METRICS_ADDR: ":8092"
-      API_KEYS: ${API_KEYS:?}
+      API_KEYS: ${API_KEYS:?},samples:${SAMPLES_KEY_HASH:?}
       HANDLERS: '{"demo.task": {"url": "http://fake-handler:8091", "secret": "${HANDLER_SECRET:?}"}}'
     # Reachable only from the server itself, for the check after a release.
     ports:
@@ -54,6 +54,15 @@ services:
     environment:
       HANDLER_ADDR: ":8091"
       HANDLER_SECRET: ${HANDLER_SECRET:?}
+    mem_limit: 30m
+
+  sample-jobs:
+    <<: *defaults
+    image: ${IMAGE:?}
+    entrypoint: ["/usr/local/bin/sample-jobs"]
+    environment:
+      JOB_SERVICE_URL: http://job-service:8090
+      API_KEY: ${SAMPLES_KEY:?}
     mem_limit: 30m
 
   # Connects out to Cloudflare, which handles HTTPS and sends requests back.
