@@ -109,6 +109,8 @@ resource "grafana_rule_group" "main" {
       }
       notification_settings {
         contact_point = grafana_apps_notifications_receiver_v1beta1.email.spec.title
+        # One email when a problem starts, one when it ends, and one a day between.
+        repeat_interval = "24h"
       }
     }
   }
