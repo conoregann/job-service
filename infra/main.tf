@@ -5,6 +5,10 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 7.0"
     }
+    grafana = {
+      source  = "grafana/grafana"
+      version = "~> 5.3"
+    }
   }
   # Created once by hand, because Terraform can't store state in a bucket that
   # doesn't exist yet.

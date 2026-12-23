@@ -43,6 +43,8 @@ An alert should mean "a person needs to do something". Everything else belongs o
 | **Backup late** | None for 26 hours | Backup log and storage access |
 | **Disk filling** | Over 80% used | Database size, logs and images |
 
+All but the first are in [`grafana.tf`](../infra/grafana.tf). Their rules were checked with made-up data on 23 December 2026, but no alert has been caused for real yet.
+
 Test each alert once by causing the problem.
 
 ## Dashboard

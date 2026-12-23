@@ -73,7 +73,7 @@ Email to Order's host, Render, had no IPv6 address when checked on 22 December 2
 
 ## Terraform
 
-Terraform manages the machine, disk, network, firewall, identities, image store, secret containers, backup bucket and budget alert.
+Terraform manages the machine, disk, network, firewall, identities, image store, secret containers, backup bucket, budget alert, and the dashboard and alerts in Grafana.
 
 - State is kept in a separate, versioned storage bucket. That bucket is created once by hand, as Terraform can't store state in a bucket that doesn't exist yet. Two APIs that Terraform needs in order to read the project are also turned on by hand:
 
@@ -83,6 +83,12 @@ Terraform manages the machine, disk, network, firewall, identities, image store,
   gcloud services enable cloudresourcemanager.googleapis.com cloudbilling.googleapis.com --project=job-service-518510
   ```
 - The Cloudflare Tunnel is also set up by hand. It has one route, from `jobs.conor.studio` to `http://job-service:8090`.
+- Terraform needs a Grafana login and the address for alert emails, which aren't in the repository. The login is a service account token with the Editor role:
+
+  ```bash
+  export GRAFANA_AUTH=$(security find-generic-password -s job-service-grafana -w)
+  export TF_VAR_alert_email=<address>
+  ```
 - CI checks formatting and validity. Changes are planned and applied by a person at first.
 - The disk and backup bucket are protected from accidental deletion.
 - Use one folder and no modules. There is only one environment.
