@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -207,6 +208,20 @@ func TestSessionsAndFailuresExpire(t *testing.T) {
 		if _, ok, _ := nobody.logIn(guess, "a", now); ok {
 			t.Errorf("%q logged in although no password is set", guess)
 		}
+	}
+}
+
+// Caches keep the stylesheet, so its address must change when it does.
+func TestStylesheetAddress(t *testing.T) {
+	s := newSite(t)
+	if !regexp.MustCompile(`^/style\.css\?v=[0-9a-f]{8}$`).MatchString(styleURL) {
+		t.Errorf("address = %q, want it to end with a hash", styleURL)
+	}
+	if !strings.Contains(s.get("/login", "").Body.String(), `href="`+styleURL+`"`) {
+		t.Error("the page doesn't link to the current stylesheet")
+	}
+	if w := s.get(styleURL, ""); w.Code != http.StatusOK || w.Body.String() != string(style) {
+		t.Errorf("stylesheet = %d with %d bytes", w.Code, w.Body.Len())
 	}
 }
 

@@ -14,7 +14,7 @@ import (
 var functions = template.FuncMap{
 	"ago": ago, "duration": duration, "utc": utc, "iso": func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
 	"clock": clock, "day": day, "verdict": verdict, "onTime": onTime, "story": story, "marks": marks, "indent": indent, "number": number,
-	"diagrams": diagrams, "moods": moods, "timeline": func(d job.Detail, now time.Time) timeline { return newTimeline([]job.Detail{d}, now) },
+	"diagrams": diagrams, "styleURL": func() string { return styleURL }, "moods": moods, "timeline": func(d job.Detail, now time.Time) timeline { return newTimeline([]job.Detail{d}, now) },
 	"jobsURL":    jobsURL,
 	"statusWord": statusWord, "since": func(from time.Time, to *time.Time, now time.Time) time.Duration {
 		if to != nil {
