@@ -10,21 +10,24 @@ read -rp "Remote write URL (ends in /api/prom/push): " url
 read -rp "Username (a number): " user
 read -rsp "Token (nothing will show): " token
 echo
-if [[ ! $url =~ ^https://[a-z0-9.-]+\.grafana\.net/api/prom/push$ || ! $user =~ ^[0-9]+$ || ! $token =~ ^glc_[A-Za-z0-9+/=_-]+$ ]]; then
-  echo "One of those doesn't look right, so nothing was changed." >&2
+stop() {
+  echo "$1 Nothing was changed." >&2
   exit 1
-fi
+}
+[[ $url =~ ^https://[a-z0-9.-]+\.grafana\.net/api/prom/push$ ]] || stop "That URL doesn't look right."
+[[ $user =~ ^[0-9]+$ ]] || stop "The username should be a number."
+[ -n "$token" ] || stop "The token was empty."
+[[ $token == glc_* ]] || stop "The token should start with glc_, but this one doesn't."
+[[ $token =~ ^glc_[A-Za-z0-9+/=_-]+$ ]] || stop "The token contains a space or another unexpected character."
 host=${url#https://}
 if [ -z "$(dig +short AAAA "${host%%/*}")" ]; then
-  echo "That Grafana region has no IPv6 address, so the server can't reach it. Nothing was changed." >&2
-  exit 1
+  stop "That Grafana region has no IPv6 address, so the server can't reach it."
 fi
 # An empty request is refused as invalid (400), but only after the login is checked.
 status=$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST \
   --config <(printf 'user = "%s:%s"\n' "$user" "$token") "$url" || true)
 if [[ $status != 400 && $status != 2?? ]]; then
-  echo "Grafana answered $status to that login, so nothing was changed." >&2
-  exit 1
+  stop "Grafana answered $status to that login."
 fi
 
 current=$(gcloud secrets versions access latest --secret="$secret" --project="$project")
