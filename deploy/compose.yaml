@@ -35,9 +35,11 @@ services:
       DATABASE_URL: postgres://jobs:${POSTGRES_PASSWORD:?}@postgres:5432/jobs?sslmode=disable
       LISTEN_ADDR: ":8090"
       METRICS_ADDR: ":8092"
-      API_KEYS: ${API_KEYS:?},samples:${SAMPLES_KEY_HASH:?}
+      API_KEYS: ${API_KEYS:?},samples:${SAMPLES_KEY_HASH:?},email-to-order:${EMAIL_TO_ORDER_KEY_HASH:?}
       OPERATOR_PASSWORD_HASH: ${OPERATOR_PASSWORD_HASH:?}
-      HANDLERS: '{"demo.task": {"url": "http://fake-handler:8091", "secret": "${HANDLER_SECRET:?}"}}'
+      HANDLERS: >-
+        {"demo.task": {"url": "http://fake-handler:8091", "secret": "${HANDLER_SECRET:?}"},
+        "order.extract": {"url": "https://orders.conor.studio/api/internal/extractions", "secret": "${EMAIL_TO_ORDER_SECRET:?}"}}
     # Reachable only from the server itself, for the check after a release.
     ports:
       - "127.0.0.1:8090:8090"

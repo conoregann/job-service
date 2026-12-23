@@ -62,7 +62,7 @@ Google charges $0.005 an hour for a public IPv4 address in use, which is **about
 
 **Decision: B,** to keep the project free. Google doesn't charge for external IPv6 addresses. The machine also has a private IPv4 address, which is free and is used by Google's SSH proxy. Nothing can connect from the internet except through that proxy. On 22 December 2026 the server reached Docker Hub, Artifact Registry, Secret Manager, Cloud Storage, Debian, Cloudflare and Grafana over IPv6, and the tunnel connected. Containers also need Docker's IPv6 address translation, which Debian's version leaves off, so the startup script turns it on.
 
-Email to Order's host, Render, had no IPv6 address when checked on 22 December 2026. The likely answer is a proxied Cloudflare address in front of it, to be tested before milestone 6.
+Email to Order's host, Render, has no IPv6 address, so [a Cloudflare address](email-to-order.md#reaching-it-over-ipv6) goes in front of it.
 
 ### Avoiding other charges
 

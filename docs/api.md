@@ -23,7 +23,7 @@ Authorization: Bearer <key>
 Idempotency-Key: extract:6f1c:1
 Content-Type: application/json
 
-{"kind": "order.extract", "payload": {"draft_id": "6f1c", "version": 1}}
+{"kind": "order.extract", "payload": {"draft_id": "6f1c", "request_id": "1"}}
 ```
 
 | Response | Meaning |
@@ -83,7 +83,7 @@ Job-Timestamp: 1799573420
 Job-Signature: v1=<hex>
 Content-Type: application/json
 
-{"kind": "order.extract", "payload": {"draft_id": "6f1c", "version": 1}}
+{"kind": "order.extract", "payload": {"draft_id": "6f1c", "request_id": "1"}}
 ```
 
 ### Check the signature
