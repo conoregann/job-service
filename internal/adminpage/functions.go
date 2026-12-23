@@ -13,8 +13,9 @@ import (
 
 var functions = template.FuncMap{
 	"ago": ago, "duration": duration, "utc": utc, "iso": func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-	"verdict": verdict, "percent": percent, "marks": marks, "timeline": timeline, "indent": indent, "number": number,
-	"jobsURL": jobsURL, "statuses": func() []job.Status { return []job.Status{job.Queued, job.Running, job.Succeeded, job.Dead} },
+	"clock": clock, "day": day, "verdict": verdict, "onTime": onTime, "story": story, "marks": marks, "indent": indent, "number": number,
+	"diagrams": diagrams, "moods": moods, "timeline": func(d job.Detail, now time.Time) timeline { return newTimeline([]job.Detail{d}, now) },
+	"jobsURL":    jobsURL,
 	"statusWord": statusWord, "since": func(from time.Time, to *time.Time, now time.Time) time.Duration {
 		if to != nil {
 			now = *to
@@ -25,6 +26,16 @@ var functions = template.FuncMap{
 }
 
 func utc(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04:05") + " UTC" }
+
+func day(t time.Time) string { return t.UTC().Format("2 January 2006") }
+
+// clock is the time of day, with the date if that isn't today.
+func clock(t, now time.Time) string {
+	if day(t) != day(now) {
+		return t.UTC().Format("2 Jan, 15:04:05")
+	}
+	return t.UTC().Format("15:04:05")
+}
 
 // duration keeps only what a person needs: "3 min", not "3m4.52s".
 func duration(d time.Duration) string {
@@ -69,15 +80,17 @@ func number(n int) string {
 
 func statusWord(s job.Status) string {
 	return map[job.Status]string{
-		job.Queued: "Waiting", job.Running: "Running", job.Succeeded: "Succeeded", job.Dead: "Dead",
+		job.Queued: "Waiting", job.Running: "Running", job.Succeeded: "Succeeded", job.Dead: "Needs a person",
+		"failed": "Failed", // an attempt
 	}[s]
 }
 
 type answer struct{ Mood, Heading, Text string }
 
+const late = time.Minute // the same limit as the alert
+
 // verdict says in one sentence whether anything is wrong.
 func verdict(o job.Overview) answer {
-	const late = time.Minute // the same limit as the alert
 	switch {
 	case o.Dead == 1:
 		return answer{"bad", "1 job needs a person", "It used all its attempts, or can't succeed as it is."}
@@ -89,6 +102,39 @@ func verdict(o job.Overview) answer {
 		return answer{"good", "No jobs yet", "The first one will show up here."}
 	}
 	return answer{"good", "Everything is running", "No job is stuck, and none has been given up on."}
+}
+
+func onTime(o job.Overview) string {
+	if o.StartedOnTime == o.Started {
+		return fmt.Sprintf("All %s attempts in the last day started on time.", number(o.Started))
+	}
+	return fmt.Sprintf("%s of %s attempts in the last day started on time.", percent(o.StartedOnTime, o.Started), number(o.Started))
+}
+
+// story says in one sentence where a job has got to.
+func story(d job.Detail, now time.Time) string {
+	attempts := fmt.Sprintf("%d attempts", d.Attempts)
+	if d.Attempts == 1 {
+		attempts = "1 attempt"
+	}
+	switch {
+	case d.Status == job.Succeeded && d.Attempts == 1:
+		return "Succeeded first time, " + duration(d.FinishedAt.Sub(d.CreatedAt)) + " after it was submitted."
+	case d.Status == job.Succeeded:
+		return fmt.Sprintf("Succeeded on attempt %d, %s after it was submitted.", d.Attempts, duration(d.FinishedAt.Sub(d.CreatedAt)))
+	case d.Status == job.Dead:
+		return "Gave up after " + attempts + ". It won't run again by itself."
+	case d.Status == job.Running:
+		return fmt.Sprintf("Attempt %d is running now.", d.Attempts)
+	}
+	due := "It is due now."
+	if d.RunAt.After(now) {
+		due = "The next is " + ago(d.RunAt, now) + "."
+	}
+	if d.Attempts == 0 {
+		return "Waiting for its first attempt. It is due now."
+	}
+	return "Waiting after " + attempts + ". " + due
 }
 
 func percent(part, whole int) string {
@@ -115,33 +161,13 @@ func marks(j job.Job) []string {
 			found[i] = "succeeded"
 		case i == j.Attempts-1 && j.Status == job.Running:
 			found[i] = "running"
+		case i == j.Attempts-1 && j.Status == job.Dead:
+			found[i] = "dead"
 		default:
 			found[i] = "failed"
 		}
 	}
 	return found
-}
-
-// bar places an attempt on a line that is timelineWidth long and covers the
-// job's whole life.
-type bar struct{ X, Width float64 }
-
-const timelineWidth = 1000
-
-func timeline(d job.Detail, a job.Attempt, now time.Time) bar {
-	end := now
-	if d.FinishedAt != nil {
-		end = *d.FinishedAt
-	}
-	life := max(end.Sub(d.CreatedAt).Seconds(), 0.001)
-	finished := end
-	if a.FinishedAt != nil {
-		finished = *a.FinishedAt
-	}
-	const narrowest = 8 // still visible
-	width := min(max(finished.Sub(a.StartedAt).Seconds()/life*timelineWidth, narrowest), timelineWidth)
-	x := min(max(a.StartedAt.Sub(d.CreatedAt).Seconds()/life*timelineWidth, 0), timelineWidth-width)
-	return bar{x, width}
 }
 
 func indent(raw json.RawMessage) string {

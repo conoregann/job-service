@@ -1,39 +1,44 @@
 {{define "content"}}
 {{$page := .}}{{$job := .Data}}
-<p class="back"><a href="/jobs">All jobs</a></p>
-<h1>{{$job.Kind}}</h1>
-<p class="lead">{{template "status" $job.Status}} {{template "marks" marks $job.Job}} {{$job.Attempts}} of {{$job.MaxAttempts}} attempts used</p>
-
-{{if eq $job.Status "dead"}}<div class="dead-note">
-<p>This job won't run again by itself.{{with $job.LastError}} The last error was <q>{{.}}</q>.{{end}}</p>
-{{if .Operator}}<form method="post" action="/jobs/{{$job.ID}}/retry"><button>Retry</button> <span>Puts the same job back in the queue, with 8 more attempts.</span></form>{{end}}
-</div>{{end}}
-
+<section class="opening columns">
+<div>
+<p class="label"><a class="back" href="/jobs">All jobs</a></p>
+<h1 class="kind{{if eq $job.Status "dead"}} bad{{end}}">{{$job.Kind}}<i class="square"></i></h1>
+</div>
+<div>
+<p class="lead">{{story $job .Now}}</p>
+{{if and .Operator (eq $job.Status "dead")}}<form class="retry" method="post" action="/jobs/{{$job.ID}}/retry"><button>Retry</button> <span>Adds 8 more attempts.</span></form>{{end}}
 <dl class="facts">
-<dt>ID</dt><dd class="id">{{$job.ID}}</dd>
-{{if .Operator}}<dt>Client</dt><dd>{{$job.Client}}</dd>{{end}}
-<dt>Submitted</dt><dd>{{template "when" $job.CreatedAt}} <span class="quiet">{{ago $job.CreatedAt .Now}}</span></dd>
-{{if eq $job.Status "queued"}}<dt>Next due</dt><dd>{{template "when" $job.RunAt}} <span class="quiet">{{ago $job.RunAt .Now}}</span></dd>{{end}}
-{{with $job.FinishedAt}}<dt>Finished</dt><dd>{{template "when" .}} <span class="quiet">{{duration (since $job.CreatedAt . $page.Now)}} after it was submitted</span></dd>{{end}}
+<div><dt>Status</dt><dd>{{template "status" $job.Status}}</dd></div>
+<div><dt>Attempts</dt><dd>{{template "marks" marks $job.Job}} {{$job.Attempts}} of {{$job.MaxAttempts}}</dd></div>
+<div><dt>Submitted</dt><dd>{{template "when" $job.CreatedAt}} <span class="quiet">{{ago $job.CreatedAt .Now}}</span></dd></div>
+{{if .Operator}}<div><dt>Client</dt><dd>{{$job.Client}}</dd></div>{{end}}
+<div><dt>ID</dt><dd class="id">{{$job.ID}}</dd></div>
 </dl>
+</div>
+</section>
 
-<h2>Attempts</h2>
-{{if $job.History}}
+{{if $job.History}}{{$t := timeline $job .Now}}
+<section class="latest">
+<div class="heading"><h2>Attempts</h2>{{template "key" $t.Key}}</div>
+<div class="single" aria-hidden="true"><div class="label">{{template "ticks" $t.Ticks}}</div>{{range $t.Tracks}}{{template "bars" .}}{{end}}</div>
 <table class="history">
-<thead><tr><th scope="col">Attempt</th><th scope="col">Result</th><th scope="col">When it ran in the job's life</th><th scope="col">Started late by</th><th scope="col">Took</th></tr></thead>
+<thead><tr><th scope="col">Attempt</th><th scope="col">Started</th><th scope="col">Result</th><th scope="col">Answer</th><th scope="col">Late by</th><th scope="col">Took</th></tr></thead>
 <tbody>
-{{range $job.History}}{{$bar := timeline $job . $page.Now}}<tr>
+{{range $job.History}}<tr>
 <td class="number">{{.Number}}</td>
-<td class="result"><span class="outcome {{.Outcome}}">{{.Outcome}}</span>{{if .HTTPStatus}} <span class="quiet">HTTP {{.HTTPStatus}}</span>{{end}}{{with .Error}}<br><span class="error">{{.}}</span>{{end}}</td>
-<td class="line"><svg viewBox="0 0 1000 14" preserveAspectRatio="none" aria-hidden="true"><rect class="life" x="0" y="6" width="1000" height="2"/><rect class="{{.Outcome}}" x="{{$bar.X}}" y="0" width="{{$bar.Width}}" height="14"/></svg>
-{{template "when" .StartedAt}}</td>
+<td class="started"><time datetime="{{iso .StartedAt}}">{{clock .StartedAt $page.Now}}</time></td>
+<td class="result"><span class="status">{{template "swatch" .Outcome}}<span class="outcome">{{.Outcome}}</span></span></td>
+<td class="error label">{{with .Error}}{{.}}{{else}}{{with .HTTPStatus}}HTTP {{.}}{{end}}{{end}}</td>
 <td class="late">{{duration (late .)}}</td>
 <td class="took">{{duration (since .StartedAt .FinishedAt $page.Now)}}{{if not .FinishedAt}} so far{{end}}</td>
 </tr>
 {{end}}</tbody>
 </table>
-{{else}}<p>It hasn't been tried yet.</p>{{end}}
+</section>{{end}}
 
+<section class="payload columns">
 <h2>Payload</h2>
 <pre>{{indent $job.Payload}}</pre>
+</section>
 {{end}}

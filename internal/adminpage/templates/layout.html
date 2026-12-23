@@ -8,20 +8,24 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header>
+<header class="columns">
+<a class="name" href="/">Job service<i class="square"></i></a>
+<div>
+<p>Background jobs that survive failures</p>
 <nav aria-label="Main">
-<a class="name" href="/">Job service</a>
-<a href="/jobs">Jobs</a>
-{{if .Operator}}<form method="post" action="/logout"><button class="plain">Log out</button></form>{{else}}<a href="/login">Log in</a>{{end}}
+<a href="/"{{if eq .Name "overview"}} aria-current="page"{{end}}>Overview</a>
+<a href="/jobs"{{if eq .Name "jobs"}} aria-current="page"{{end}}>Jobs</a>
+{{if .Operator}}<form method="post" action="/logout"><button class="plain">Log out</button></form>{{else}}<a href="/login"{{if eq .Name "login"}} aria-current="page"{{end}}>Log in</a>{{end}}
 </nav>
+</div>
 </header>
 <main id="main">
 {{template "content" .}}
 </main>
 <footer>
-{{if .Operator}}<p>You are logged in and see every client's jobs.</p>
-{{else}}<p>These jobs are made-up samples, one a minute. Some fail at first on purpose, to show how retries work.</p>{{end}}
-<p>Loaded {{utc .Now}}. Reload the page for newer data.</p>
+<span>{{if .Operator}}Every client's jobs{{else}}Made-up sample jobs{{end}}</span>
+<time datetime="{{iso .Now}}">{{clock .Now .Now}} UTC</time>
+<a href="https://conor.studio">conor.studio</a>
 </footer>
 </body>
 </html>
@@ -29,6 +33,14 @@
 
 {{define "when"}}<time datetime="{{iso .}}">{{utc .}}</time>{{end}}
 
-{{define "status"}}<span class="status {{.}}">{{statusWord .}}</span>{{end}}
+{{define "status"}}<span class="status">{{template "swatch" .}}{{statusWord .}}</span>{{end}}
 
-{{define "marks"}}<svg class="marks" viewBox="0 0 {{len .}}0 12" width="{{len .}}0" height="12" aria-hidden="true">{{range $i, $m := .}}<rect class="{{$m}}" x="{{$i}}1" y="1" width="7" height="10" rx="1.5"/>{{end}}</svg>{{end}}
+{{define "swatch"}}<svg class="marks" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect class="{{.}}" x="1" y="1" width="10" height="10"/></svg>{{end}}
+
+{{define "marks"}}<svg class="marks" viewBox="0 0 {{len .}}2 12" width="{{len .}}2" height="12" aria-hidden="true">{{range $i, $m := .}}<svg x="{{$i}}2"><rect class="{{$m}}" x="1" y="2" width="7" height="8"/></svg>{{end}}</svg>{{end}}
+
+{{define "key"}}<p class="key label">{{range .}}<span>{{template "swatch" .}}{{statusWord .}}</span>{{end}}</p>{{end}}
+
+{{define "bars"}}<svg class="bars" width="100%" height="28" aria-hidden="true"><rect class="wait" x="0" y="13.5" width="{{printf "%.2f" .Line}}%" height="1"/>{{range .Marks}}<rect class="{{.Class}}" x="{{printf "%.2f" .X}}%" y="8" width="{{printf "%.2f" .Width}}%" height="12"/>{{end}}</svg>{{end}}
+
+{{define "ticks"}}<span class="ticks">{{range .}}<span>{{.}}</span>{{end}}</span>{{end}}
