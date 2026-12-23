@@ -5,7 +5,8 @@ variable "alert_email" {
 
 # The login comes from GRAFANA_AUTH.
 provider "grafana" {
-  url = "https://cordialweasel73.grafana.net"
+  url      = "https://cordialweasel73.grafana.net"
+  stack_id = 1974458
 }
 
 locals {
@@ -110,7 +111,7 @@ resource "grafana_rule_group" "main" {
       notification_settings {
         contact_point = grafana_apps_notifications_receiver_v1beta1.email.spec.title
         # One email when a problem starts, one when it ends, and one a day between.
-        repeat_interval = "24h"
+        repeat_interval = "1d"
       }
     }
   }
