@@ -17,6 +17,10 @@ How to tell whether the service is healthy, and what to do when it isn't. The co
 | `http_request_duration_seconds{route,code}` | Histogram | Is the API healthy? |
 | `backup_last_success_timestamp_seconds` | Gauge | Is the backup recent? |
 
+The service answers on `METRICS_ADDR`, a port of its own that isn't open to the internet. Locally that is <http://localhost:8092/metrics>. On the server, [Grafana Alloy](../deploy/config.alloy) sends these to Grafana Cloud every minute, with the machine's memory, processor, disk and last backup time. A local test sent 217 series.
+
+If the database is down, `jobs_current` and `jobs_overdue_oldest_seconds` are missing and not zero.
+
 **Never use a job ID, client-supplied text or an error message as a label.** Each new value creates another series, and the free plan has a limit.
 
 Grafana's free plan keeps metrics for 14 days, which is shorter than the 30-day target period. The target is therefore calculated from `job_attempts` in the database.

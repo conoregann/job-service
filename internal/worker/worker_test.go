@@ -19,15 +19,19 @@ type fakeStore struct {
 	saveErrs []error // returned by Finish before it starts working
 	finished map[string]job.Result
 	recovers int
+	statuses map[string]job.Status // returned by Finish
+	expired  []job.Job             // returned by the first Recover
 
 	claimTakes time.Duration
 }
 
-func (f *fakeStore) Recover(context.Context) (int64, error) {
+func (f *fakeStore) Recover(context.Context) ([]job.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.recovers++
-	return 0, nil
+	expired := f.expired
+	f.expired = nil
+	return expired, nil
 }
 
 func (f *fakeStore) Claim(ctx context.Context, _ time.Duration) (job.Job, error) {
@@ -61,7 +65,7 @@ func (f *fakeStore) Finish(ctx context.Context, claimed job.Job, result job.Resu
 		return "", err
 	}
 	f.finished[claimed.ID] = result
-	return "", nil
+	return f.statuses[claimed.ID], nil
 }
 
 func TestResults(t *testing.T) {

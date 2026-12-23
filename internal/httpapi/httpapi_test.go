@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/conoregann/job-service/internal/job"
 )
 
@@ -219,5 +221,35 @@ func TestParseKeys(t *testing.T) {
 		} else if strings.Contains(err.Error(), "my-secret-key") {
 			t.Errorf("error repeats the key: %v", err)
 		}
+	}
+}
+
+// An ID in a label would create a new series for every job.
+func TestMetricsHaveNoIDs(t *testing.T) {
+	api := newAPI(&fakeStore{created: true})
+	for _, path := range []string{"/v1/jobs/secret-id", "/unknown/secret-id"} {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("Authorization", "Bearer key-a")
+		api.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	families, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := map[string]bool{}
+	for _, family := range families {
+		for _, metric := range family.GetMetric() {
+			for _, label := range metric.GetLabel() {
+				if strings.Contains(label.GetValue(), "secret-id") {
+					t.Errorf("%s has the label %s=%q", family.GetName(), label.GetName(), label.GetValue())
+				}
+				if label.GetName() == "route" {
+					routes[label.GetValue()] = true
+				}
+			}
+		}
+	}
+	if !routes["GET /v1/jobs/{id}"] {
+		t.Errorf("routes = %v, want GET /v1/jobs/{id}", routes)
 	}
 }

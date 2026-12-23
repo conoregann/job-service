@@ -14,4 +14,11 @@ name=jobs-$(date -u +%Y-%m-%dT%H-%M-%SZ).dump
 curl --fail --silent --show-error --output /dev/null --request POST --upload-file "$dump" \
   --header @<(echo "Authorization: Bearer $(gcloud auth print-access-token)") \
   "https://storage.googleapis.com/upload/storage/v1/b/job-service-518510-backups/o?uploadType=media&name=$name"
+
+# Read by the metrics container. Moved into place so it's never half written.
+metrics=/var/lib/job-service
+mkdir -p "$metrics"
+echo "backup_last_success_timestamp_seconds $(date +%s)" >"$metrics/backup.tmp"
+chmod 644 "$metrics/backup.tmp"
+mv "$metrics/backup.tmp" "$metrics/backup.prom"
 echo "Backed up $(stat --format %s "$dump") bytes as $name"

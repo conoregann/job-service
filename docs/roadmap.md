@@ -52,7 +52,8 @@ Work on one milestone at a time, on its own branch. A milestone is finished when
 - [x] Container image, HTTPS and secrets
 - [x] Deployment without stored keys, and a tested rollback
 - [ ] Metrics, dashboard, alerts and outside uptime check
-- [ ] Nightly backup and a timed restore
+- [x] Nightly backup, restored on the server
+- [ ] Timed restore to an empty machine
 - [ ] Generated sample jobs, one a minute
 
 **Done when:** a merge deploys itself, a test alert arrives and a backup has been restored.

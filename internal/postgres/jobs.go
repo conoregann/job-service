@@ -215,10 +215,11 @@ func (j *Jobs) Finish(ctx context.Context, claimed job.Job, result job.Result) (
 	return status, nil
 }
 
-// Recover ends claims that have expired, up to recoverLimit, and returns how
-// many there were. Their jobs are due now, or dead if no attempts are left.
-func (j *Jobs) Recover(ctx context.Context) (int64, error) {
-	recovered, err := j.pool.Exec(ctx, `
+// Recover ends claims that have expired, up to recoverLimit. Their jobs are due
+// now, or dead if no attempts are left. It returns each job's ID, kind and new
+// status.
+func (j *Jobs) Recover(ctx context.Context) ([]job.Job, error) {
+	rows, err := j.pool.Query(ctx, `
 		WITH expired AS (
 			SELECT id FROM jobs
 			WHERE status = 'running' AND lease_expires_at <= now()
@@ -234,15 +235,24 @@ func (j *Jobs) Recover(ctx context.Context) (int64, error) {
 				lease_token = NULL,
 				lease_expires_at = NULL
 			FROM expired WHERE jobs.id = expired.id
-			RETURNING jobs.id, attempts
+			RETURNING jobs.id, kind, status, attempts
 		)
 		UPDATE job_attempts SET finished_at = now(), outcome = 'expired', error = 'claim expired'
 		FROM recovered
-		WHERE job_id = recovered.id AND number = recovered.attempts`, recoverLimit)
+		WHERE job_id = recovered.id AND number = recovered.attempts
+		RETURNING recovered.id::text, kind, status`, recoverLimit)
 	if err != nil {
-		return 0, fmt.Errorf("recover jobs: %w", err)
+		return nil, fmt.Errorf("recover jobs: %w", err)
 	}
-	return recovered.RowsAffected(), nil
+	recovered, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (job.Job, error) {
+		var found job.Job
+		err := row.Scan(&found.ID, &found.Kind, &found.Status)
+		return found, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("recover jobs: %w", err)
+	}
+	return recovered, nil
 }
 
 func scanJob(row pgx.Row) (job.Job, error) {
