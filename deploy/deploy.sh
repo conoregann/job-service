@@ -15,6 +15,10 @@ trap 'rm -rf "$work"' EXIT
 export DOCKER_CONFIG=$work
 
 gcloud secrets versions access latest --secret=job-service-settings >"$work/settings"
+# Each release makes a new key for the sample jobs, so none has to be stored.
+SAMPLES_KEY=$(openssl rand -hex 32)
+SAMPLES_KEY_HASH=$(printf %s "$SAMPLES_KEY" | sha256sum | cut -d' ' -f1)
+export SAMPLES_KEY SAMPLES_KEY_HASH
 gcloud auth print-access-token | docker login --username oauth2accesstoken --password-stdin "$registry"
 
 # Starts the release in a folder that is named after its image tag.

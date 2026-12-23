@@ -88,7 +88,8 @@ sequenceDiagram
 
 ```text
 cmd/job-service/       starts the program
-cmd/fake-handler/      a handler that fails on request, for local use
+cmd/fake-handler/      a handler that fails on request
+cmd/sample-jobs/       submits one made-up job a minute
 deploy/                what runs on the server, and how to release it
 infra/                 Google Cloud setup, in Terraform
 internal/fakehandler/  the same handler, for tests

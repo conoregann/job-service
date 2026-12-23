@@ -35,6 +35,7 @@ The service accepts requests from the internet and makes requests to other syste
 
 - Never commit secrets. `.env` is ignored, and `.env.example` holds local placeholders only.
 - Production secrets live together in one Secret Manager secret, `job-service-settings`. Terraform creates it empty, and [a script run by hand](../deploy/create-settings.sh) fills it, and [another](../deploy/add-grafana.sh) adds the Grafana token, so the values never reach Terraform's state file.
+- The sample jobs' API key is made afresh by each release and isn't stored anywhere else.
 - Rotate signing secrets by letting handlers accept the old and new secret for a short time.
 - Never log authorisation headers, signatures, payloads or full handler responses.
 
