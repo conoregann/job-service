@@ -1,0 +1,52 @@
+{{define "content"}}
+{{$f := .Data.Filter}}
+<h1>Jobs</h1>
+<form class="filter" action="/jobs">
+<span><label for="status">Status</label>
+<select id="status" name="status">
+<option value="">Any</option>
+{{range statuses}}<option value="{{.}}"{{if eq . $f.Status}} selected{{end}}>{{statusWord .}}</option>
+{{end}}</select></span>
+{{if .Data.Kinds}}<span><label for="kind">Kind</label>
+<select id="kind" name="kind">
+<option value="">Any</option>
+{{range .Data.Kinds}}<option{{if eq . $f.Kind}} selected{{end}}>{{.}}</option>
+{{end}}</select></span>{{end}}
+<button>Show</button>
+</form>
+
+{{if .Data.Jobs}}
+{{$page := .}}
+<table class="jobs">
+<thead><tr><th scope="col">Submitted</th><th scope="col">Kind</th>{{if .Operator}}<th scope="col">Client</th>{{end}}<th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Latest error</th></tr></thead>
+<tbody>
+{{range .Data.Jobs}}<tr>
+<td class="submitted"><a href="/jobs/{{.ID}}">{{template "when" .CreatedAt}}</a> <span class="quiet">{{ago .CreatedAt $page.Now}}</span></td>
+<td class="kind">{{.Kind}}</td>
+{{if $page.Operator}}<td class="client">{{.Client}}</td>
+{{end}}<td class="state">{{template "status" .Status}}</td>
+<td class="attempts">{{template "marks" marks .Job}} <span>{{.Attempts}} of {{.MaxAttempts}}</span></td>
+<td class="error">{{with .LastError}}{{.}}{{end}}</td>
+</tr>
+{{end}}</tbody>
+</table>
+<nav class="pages" aria-label="Pages">
+{{if $f.Before}}<a href="{{jobsURL $f.Status $f.Kind ""}}">Newest jobs</a>{{end}}
+{{with .Data.Older}}<a href="{{.}}">Older jobs</a>{{end}}
+</nav>
+{{else if or $f.Status $f.Kind $f.Before}}
+<div class="empty">
+<p><strong>No {{with $f.Before}}older {{end}}{{with $f.Status}}{{if eq . "queued"}}waiting{{else}}{{.}}{{end}} {{end}}jobs</strong></p>
+<p><a href="/jobs">See all jobs</a></p>
+</div>
+{{else}}
+<div class="empty">
+<p><strong>No jobs yet</strong></p>
+<p>Submit the first one with an API key:</p>
+<pre>curl https://jobs.conor.studio/v1/jobs \
+  -H 'Authorization: Bearer YOUR_KEY' \
+  -H 'Idempotency-Key: first-job' \
+  -d '{"kind": "demo.task", "payload": {}}'</pre>
+</div>
+{{end}}
+{{end}}

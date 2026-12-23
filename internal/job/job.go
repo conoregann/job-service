@@ -51,6 +51,41 @@ type Result struct {
 	RetryIn    time.Duration
 }
 
+// SamplesClient is the client whose jobs are made up, and so are public.
+const SamplesClient = "samples"
+
+// Detail is a job as the admin page shows it.
+type Detail struct {
+	Job
+	Client  string
+	History []Attempt // only when a single job is requested
+}
+
+// Attempt is one try at a job. FinishedAt is nil while it runs.
+type Attempt struct {
+	Number     int
+	DueAt      time.Time
+	StartedAt  time.Time
+	FinishedAt *time.Time
+	Outcome    string
+	HTTPStatus int
+	Error      string
+}
+
+// Filter chooses jobs for a list.
+type Filter struct {
+	Status Status
+	Kind   string
+	Before string // a job ID
+}
+
+// Overview sums up all jobs, and the attempts started in the last 24 hours.
+type Overview struct {
+	Queued, Running, Succeeded, Dead int
+	Overdue                          time.Duration // of the job that has waited longest
+	Started, StartedOnTime           int
+}
+
 var (
 	ErrNotFound    = errors.New("job not found")
 	ErrKeyConflict = errors.New("idempotency key was used for a different job")

@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** milestone 4 is done, and the service runs on Google Cloud. Milestone 5, the admin page, is next.
+**Now:** milestone 4 is done, and the service runs on Google Cloud. Milestone 5, the admin page, is built. Milestone 6, Email to Order, is next.
 
 Work on one milestone at a time, on its own branch. A milestone is finished when its "done when" line has been **shown**, and the documents match the code.
 
@@ -62,10 +62,10 @@ The **30-day run** can start once this is stable, alongside milestones 5 to 7. N
 
 ## 5. Admin page
 
-- [ ] Overview, job list and job details
-- [ ] Sample-only view for visitors
-- [ ] Login and retry
-- [ ] Phone, keyboard and contrast checks
+- [x] Overview, job list and job details
+- [x] Sample-only view for visitors
+- [x] Login and retry
+- [x] Phone, keyboard and contrast checks
 
 **Done when:** a visitor can view sample jobs, but only the operator can retry one.
 

@@ -92,6 +92,7 @@ cmd/fake-handler/      a handler that fails on request
 cmd/sample-jobs/       submits one made-up job a minute
 deploy/                what runs on the server, and how to release it
 infra/                 Google Cloud setup, in Terraform
+internal/adminpage/    the pages for visitors and the operator
 internal/fakehandler/  the same handler, for tests
 internal/handler/      signs and sends jobs, and reads the replies
 internal/httpapi/      API and health checks
@@ -101,7 +102,7 @@ internal/postgrestest/ a separate database for each test
 internal/worker/       claims jobs, retries them and recovers lost ones
 ```
 
-The admin page will get its own package when it is built. Everything is under `internal/` because this is a service and not a library.
+Everything is under `internal/` because this is a service and not a library.
 
 ## Limits, and what breaks first
 

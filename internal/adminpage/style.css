@@ -1,0 +1,137 @@
+:root {
+  --ink: #14213d;
+  --quiet: #52607a;
+  --paper: #ffffff;
+  --tint: #edf2f9;
+  --rule: #c9d4e5;
+  --link: #1d4fc4;
+  --good: #0f6b4a;
+  --slow: #8a4b00;
+  --bad: #b01e36;
+  --unused: #8795ad;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+  overflow-x: clip; /* the coloured band is as wide as the window */
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font: 1.0625rem/1.55 "Avenir Next", Avenir, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+header nav, main, footer { max-width: 68rem; margin: 0 auto; padding: 0 1.5rem; }
+a { color: var(--link); text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 2px; }
+.skip { position: absolute; left: -99rem; }
+.skip:focus { left: 1rem; top: .5rem; background: var(--paper); padding: .5rem; z-index: 1; }
+
+header nav { display: flex; align-items: center; gap: 1.75rem; min-height: 4rem; }
+header a { color: var(--ink); text-decoration: none; padding: .5rem 0; }
+header a:hover { text-decoration: underline; }
+header .name { font-weight: 700; margin-right: auto; }
+header form { margin: 0; }
+
+h1 { font-size: 2.25rem; line-height: 1.15; font-weight: 700; letter-spacing: -.015em; margin: 1.5rem 0 1rem; text-wrap: balance; overflow-wrap: anywhere; }
+h2 { font-size: 1.25rem; line-height: 1.3; margin: 2.5rem 0 .75rem; }
+p { max-width: 42rem; margin: 0 0 1rem; }
+.quiet { color: var(--quiet); }
+
+/* The one loud thing: a plain answer, in the colour of that answer. */
+.verdict { color: #fff; background: var(--good); margin: .5rem calc(50% - 50vw) 0; padding: 4rem max(1.5rem, calc(50vw - 32.5rem)); }
+.verdict.slow { background: var(--slow); }
+.verdict.bad { background: var(--bad); }
+.verdict h1 { font-size: clamp(2.5rem, 8vw, 5rem); line-height: 1; letter-spacing: -.035em; margin: 0 0 1rem; }
+.verdict p { font-size: 1.25rem; margin: 0; }
+.verdict p + p { margin-top: 1rem; }
+.verdict a { color: #fff; }
+.verdict :focus-visible { outline-color: #fff; }
+
+.counts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 2.5rem; }
+.counts a { display: inline-block; padding: .25rem 0; font-size: 1.125rem; }
+.counts strong { font-size: 1.75rem; margin-right: .15rem; }
+
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 2rem; margin: 0; }
+.facts dt { color: var(--quiet); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+
+button, select, input { font: inherit; color: inherit; min-height: 2.75rem; border-radius: 5px; }
+select, input { border: 1px solid var(--quiet); background: var(--paper); padding: .4rem .6rem; }
+button { border: 0; background: var(--link); color: #fff; font-weight: 600; padding: .4rem 1.1rem; cursor: pointer; }
+button:hover { background: var(--ink); }
+button.plain { background: none; color: var(--ink); font-weight: 400; padding: 0; }
+button.plain:hover { text-decoration: underline; }
+.filter { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1.5rem; }
+.filter label { margin-right: .4rem; }
+.login { display: grid; gap: .5rem; max-width: 24rem; justify-items: start; }
+.login input { width: 100%; }
+.login button { margin-top: .5rem; }
+.problem { color: var(--bad); font-weight: 600; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; color: var(--quiet); padding: .5rem 1.25rem .5rem 0; }
+td { vertical-align: top; padding: .7rem 1.25rem .7rem 0; border-top: 1px solid var(--rule); }
+.jobs td.submitted, .jobs td.attempts, .late, .took { white-space: nowrap; }
+dd .quiet { margin-left: .5rem; }
+.submitted .quiet { display: block; font-size: .9375rem; }
+.error { overflow-wrap: anywhere; }
+
+.status, .outcome { font-weight: 600; }
+.outcome::first-letter { text-transform: uppercase; }
+.outcome { display: inline-block; }
+.status.succeeded, .outcome.succeeded { color: var(--good); }
+.status.queued, .outcome.expired, .outcome.released { color: var(--slow); }
+.status.running, .outcome.running { color: var(--link); }
+.status.dead, .outcome.failed { color: var(--bad); }
+
+svg rect { fill: var(--bad); }
+svg .succeeded { fill: var(--good); }
+svg .running { fill: var(--link); }
+svg .expired, svg .released { fill: var(--slow); }
+svg .unused { fill: none; stroke: var(--unused); }
+svg .life { fill: var(--rule); }
+.marks { vertical-align: -1px; margin-right: .5rem; }
+.line { width: 42%; }
+.line svg { display: block; width: 100%; height: 14px; margin: .4rem 0; }
+.line time { font-size: .9375rem; color: var(--quiet); }
+
+.back { margin: 1.5rem 0 0; }
+.back + h1 { margin-top: .5rem; }
+.lead { font-size: 1.125rem; margin-bottom: 1.5rem; }
+.lead .marks { margin-left: .75rem; }
+.dead-note { background: var(--tint); padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; border-radius: 5px; }
+.dead-note p:last-child, .dead-note form { margin-bottom: 0; }
+.dead-note form span { margin-left: .75rem; }
+.empty { background: var(--tint); padding: 1.5rem; border-radius: 5px; }
+.empty p:last-child { margin: 0; }
+pre { background: var(--tint); padding: 1rem 1.25rem; border-radius: 5px; overflow-x: auto; font-size: .9375rem; line-height: 1.5; }
+.empty pre { background: var(--paper); margin-bottom: 0; }
+.pages { display: flex; gap: 2rem; padding: 1.5rem 0; }
+
+footer { margin-top: 4rem; padding-top: 1.25rem; padding-bottom: 2.5rem; color: var(--quiet); font-size: .9375rem; }
+footer p { margin-bottom: .35rem; }
+
+@media (max-width: 46rem) {
+  .facts { grid-template-columns: 1fr; gap: 0; }
+  .facts dd { margin-bottom: .75rem; }
+  .verdict { padding-top: 3rem; padding-bottom: 3rem; }
+  thead { position: absolute; left: -99rem; }
+  tr { display: grid; gap: .1rem 1rem; padding: .9rem 0; border-top: 1px solid var(--rule); }
+  td { border: 0; padding: 0; }
+  .jobs tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .jobs .submitted { grid-column: 1; }
+  .jobs .state { grid-column: 2; grid-row: 1; text-align: right; }
+  .jobs .kind { grid-column: 1; }
+  .jobs .client { grid-column: 2; text-align: right; }
+  .jobs .attempts, .jobs .error { grid-column: 1 / -1; }
+  .filter span { flex: 1 0 100%; display: grid; grid-template-columns: 4rem 1fr; align-items: center; }
+  .jobs .error:empty { display: none; }
+  .history tr { grid-template-columns: auto 1fr; }
+  .history .number::before { content: "Attempt "; }
+  .history .line { grid-column: 1 / -1; width: auto; }
+  .history .late, .history .took { grid-column: 1 / -1; }
+  .history .late::before { content: "Started late by "; }
+  .history .took::before { content: "Took "; }
+  .dead-note form span { display: block; margin: .5rem 0 0; }
+}

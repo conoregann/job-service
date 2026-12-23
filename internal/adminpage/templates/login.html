@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>Log in</h1>
+{{if .Operator}}<p>You are already logged in.</p>{{else}}
+<p>For the operator. You don't need to log in to look at the sample jobs.</p>
+{{with .Data}}<p class="problem" role="alert">{{.}}</p>{{end}}
+<form class="login" method="post" action="/login">
+<label for="password">Password</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required>
+<button>Log in</button>
+</form>{{end}}
+{{end}}

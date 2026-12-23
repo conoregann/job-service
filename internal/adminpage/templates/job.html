@@ -1,0 +1,39 @@
+{{define "content"}}
+{{$page := .}}{{$job := .Data}}
+<p class="back"><a href="/jobs">All jobs</a></p>
+<h1>{{$job.Kind}}</h1>
+<p class="lead">{{template "status" $job.Status}} {{template "marks" marks $job.Job}} {{$job.Attempts}} of {{$job.MaxAttempts}} attempts used</p>
+
+{{if eq $job.Status "dead"}}<div class="dead-note">
+<p>This job won't run again by itself.{{with $job.LastError}} The last error was <q>{{.}}</q>.{{end}}</p>
+{{if .Operator}}<form method="post" action="/jobs/{{$job.ID}}/retry"><button>Retry</button> <span>Puts the same job back in the queue, with 8 more attempts.</span></form>{{end}}
+</div>{{end}}
+
+<dl class="facts">
+<dt>ID</dt><dd class="id">{{$job.ID}}</dd>
+{{if .Operator}}<dt>Client</dt><dd>{{$job.Client}}</dd>{{end}}
+<dt>Submitted</dt><dd>{{template "when" $job.CreatedAt}} <span class="quiet">{{ago $job.CreatedAt .Now}}</span></dd>
+{{if eq $job.Status "queued"}}<dt>Next due</dt><dd>{{template "when" $job.RunAt}} <span class="quiet">{{ago $job.RunAt .Now}}</span></dd>{{end}}
+{{with $job.FinishedAt}}<dt>Finished</dt><dd>{{template "when" .}} <span class="quiet">{{duration (since $job.CreatedAt . $page.Now)}} after it was submitted</span></dd>{{end}}
+</dl>
+
+<h2>Attempts</h2>
+{{if $job.History}}
+<table class="history">
+<thead><tr><th scope="col">Attempt</th><th scope="col">Result</th><th scope="col">When it ran in the job's life</th><th scope="col">Started late by</th><th scope="col">Took</th></tr></thead>
+<tbody>
+{{range $job.History}}{{$bar := timeline $job . $page.Now}}<tr>
+<td class="number">{{.Number}}</td>
+<td class="result"><span class="outcome {{.Outcome}}">{{.Outcome}}</span>{{if .HTTPStatus}} <span class="quiet">HTTP {{.HTTPStatus}}</span>{{end}}{{with .Error}}<br><span class="error">{{.}}</span>{{end}}</td>
+<td class="line"><svg viewBox="0 0 1000 14" preserveAspectRatio="none" aria-hidden="true"><rect class="life" x="0" y="6" width="1000" height="2"/><rect class="{{.Outcome}}" x="{{$bar.X}}" y="0" width="{{$bar.Width}}" height="14"/></svg>
+{{template "when" .StartedAt}}</td>
+<td class="late">{{duration (late .)}}</td>
+<td class="took">{{duration (since .StartedAt .FinishedAt $page.Now)}}{{if not .FinishedAt}} so far{{end}}</td>
+</tr>
+{{end}}</tbody>
+</table>
+{{else}}<p>It hasn't been tried yet.</p>{{end}}
+
+<h2>Payload</h2>
+<pre>{{indent $job.Payload}}</pre>
+{{end}}

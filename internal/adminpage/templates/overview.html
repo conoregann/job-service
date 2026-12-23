@@ -1,0 +1,32 @@
+{{define "content"}}
+{{$v := verdict .Data}}
+<section class="verdict {{$v.Mood}}">
+<h1>{{$v.Heading}}</h1>
+<p>{{$v.Text}}</p>
+{{if .Data.Dead}}<p><a href="{{jobsURL "dead" "" ""}}">See what went wrong</a></p>{{end}}
+</section>
+
+<section class="numbers">
+<h2>All jobs</h2>
+<ul class="counts">
+<li><a href="{{jobsURL "queued" "" ""}}"><strong>{{number .Data.Queued}}</strong> waiting</a></li>
+<li><a href="{{jobsURL "running" "" ""}}"><strong>{{number .Data.Running}}</strong> running</a></li>
+<li><a href="{{jobsURL "succeeded" "" ""}}"><strong>{{number .Data.Succeeded}}</strong> succeeded</a></li>
+<li><a href="{{jobsURL "dead" "" ""}}"><strong>{{number .Data.Dead}}</strong> dead</a></li>
+</ul>
+
+<h2>Starting on time</h2>
+<dl class="facts">
+<dt>Started within 5 seconds, last 24 hours</dt>
+<dd>{{percent .Data.StartedOnTime .Data.Started}}{{if .Data.Started}} of {{number .Data.Started}} attempts{{end}}</dd>
+<dt>Longest wait right now</dt>
+<dd>{{if .Data.Overdue}}{{duration .Data.Overdue}}{{else}}Nothing is overdue{{end}}</dd>
+</dl>
+</section>
+
+<section class="about">
+<h2>What this is</h2>
+<p>Apps hand their slow or unreliable work to this service. It saves each job, runs it, and tries again when it fails. A job that fails eight times is kept as <em>dead</em> until a person looks at it.</p>
+<p><a href="/jobs">Browse the jobs</a></p>
+</section>
+{{end}}
