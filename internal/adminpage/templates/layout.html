@@ -1,0 +1,34 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} – Job service</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<nav aria-label="Main">
+<a class="name" href="/">Job service</a>
+<a href="/jobs">Jobs</a>
+{{if .Operator}}<form method="post" action="/logout"><button class="plain">Log out</button></form>{{else}}<a href="/login">Log in</a>{{end}}
+</nav>
+</header>
+<main id="main">
+{{template "content" .}}
+</main>
+<footer>
+{{if .Operator}}<p>You are logged in and see every client's jobs.</p>
+{{else}}<p>These jobs are made-up samples, one a minute. Some fail at first on purpose, to show how retries work.</p>{{end}}
+<p>Loaded {{utc .Now}}. Reload the page for newer data.</p>
+</footer>
+</body>
+</html>
+{{end}}
+
+{{define "when"}}<time datetime="{{iso .}}">{{utc .}}</time>{{end}}
+
+{{define "status"}}<span class="status {{.}}">{{statusWord .}}</span>{{end}}
+
+{{define "marks"}}<svg class="marks" viewBox="0 0 {{len .}}0 12" width="{{len .}}0" height="12" aria-hidden="true">{{range $i, $m := .}}<rect class="{{$m}}" x="{{$i}}1" y="1" width="7" height="10" rx="1.5"/>{{end}}</svg>{{end}}

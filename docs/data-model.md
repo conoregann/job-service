@@ -54,7 +54,7 @@ Added in milestone 2. One row for each claim, identified by `(job_id, number)`.
 | `jobs (run_at, id)` where `queued` | Finding the next due job |
 | `jobs (client)` where `queued` or `running` | Counting a client's unfinished jobs |
 | `jobs (lease_expires_at)` where `running` | Finding expired claims. Milestone 2 |
-| `jobs (status, id)` | Admin list, newest first. Milestone 5 |
+| `jobs (id)` where `dead` | Finding dead jobs, newest first. The other lists are fast without an index of their own |
 
 Partial indexes stay small because finished jobs leave them. Check each one with `EXPLAIN (ANALYZE, BUFFERS)` on 100,000 rows before relying on it.
 

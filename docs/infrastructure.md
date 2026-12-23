@@ -2,7 +2,7 @@
 
 Everything runs on one small Google Cloud machine. That is cheap and easy to understand, and it means a machine failure stops the service. This is a deliberate choice for a small project.
 
-This is the plan for milestone 4, which is in progress. The service runs on the server, and was first released by hand on 22 December 2026. Merging to `main` now releases it. Metrics and alerts come next.
+The service has run here since 22 December 2026. Merging to `main` releases it.
 
 ## What runs where
 
@@ -16,20 +16,19 @@ This is the plan for milestone 4, which is in progress. The service runs on the 
 
 ### Memory
 
-The machine has 964 MB. This was measured on 22 December 2026, just after the first release and with almost no load. The last two rows are **estimates**.
+The machine has 964 MB. With one sample job a minute, **577 MB** was in use on 23 December 2026, just after a release:
 
 | Use | Memory |
 |---|---:|
-| System and Docker | 451 MB |
-| PostgreSQL | 74 MB |
-| Cloudflare Tunnel | 43 MB |
-| Job service | 17 MB |
-| Fake handler | 9 MB |
-| Grafana Alloy (estimate, 55 MB in a local test) | 150 MB |
-| Sample-job generator (estimate) | 30 MB |
-| **Total** | **774 MB** |
+| Grafana Alloy | 84 MB |
+| PostgreSQL | 32 MB |
+| Cloudflare Tunnel | 26 MB |
+| Job service | 10 MB |
+| Sample-job generator | 5 MB |
+| Fake handler | 3 MB |
+| System and Docker | The rest |
 
-That should fit, but it must be measured again under load. Each container has a memory limit, 1 GB of swap covers short peaks, and PostgreSQL accepts 15 connections. If it doesn't fit, replace Alloy first, as it is the largest optional part.
+This must be measured again under load. Each container has a memory limit, 1 GB of swap covers short peaks, and PostgreSQL accepts 15 connections. If it doesn't fit, replace Alloy first, as it is the largest optional part.
 
 ### Processor
 
@@ -123,7 +122,18 @@ flowchart LR
 | **Protection** | The machine can add backups, but not read, change or remove them |
 | **Target** | Lose at most 24 hours of data, and restore within 1 hour |
 
-A backup counts only once it has been restored. In a local test on 22 December 2026, 50,000 finished jobs made a 1.8 MB backup and were restored in about a second, with the same contents. The same day, a restore on the server took 29 seconds with only a handful of jobs. Most of that was probably spent letting a 40-second job finish. That job was running when the backup was made, so it ran again afterwards, as expected. A restore to an empty machine still has to be timed.
+A backup counts only once it has been restored. In a local test on 22 December 2026, 50,000 finished jobs made a 1.8 MB backup and were restored in about a second, with the same contents. The same day, a restore on the server took 29 seconds with only a handful of jobs. Most of that was probably spent letting a 40-second job finish. That job was running when the backup was made, so it ran again afterwards, as expected.
+
+On 23 December 2026 a new, empty machine was created, given the service and restored from a backup in **5 minutes 44 seconds**, against a target of 1 hour. Its finished jobs matched the live ones. There were only seven, so the time is almost all setup:
+
+| Step | Finished after |
+|---|---:|
+| Machine created | 11 s |
+| Docker installed | 2 min 23 s |
+| Service released | 5 min 27 s |
+| Backup restored and service ready | 5 min 44 s |
+
+The test left out the tunnel and metrics, so that the copy got no real traffic. It also doesn't include noticing the failure or starting the work.
 
 **After a restore,** some jobs that had already finished will appear unfinished and run again. Handlers will recognise them by job ID.
 

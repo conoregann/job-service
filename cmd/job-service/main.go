@@ -15,6 +15,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/conoregann/job-service/internal/adminpage"
 	"github.com/conoregann/job-service/internal/handler"
 	"github.com/conoregann/job-service/internal/httpapi"
 	"github.com/conoregann/job-service/internal/postgres"
@@ -54,6 +55,11 @@ func run() error {
 		return fmt.Errorf("read HANDLERS: %w", err)
 	}
 
+	password, err := adminpage.ParsePassword(os.Getenv("OPERATOR_PASSWORD_HASH"))
+	if err != nil {
+		return fmt.Errorf("read OPERATOR_PASSWORD_HASH: %w", err)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -81,9 +87,15 @@ func run() error {
 		<-workersDone
 	}()
 
+	api := httpapi.New(jobs, keys, handlers.Kinds())
+	routes := http.NewServeMux()
+	for _, path := range []string{"/v1/", "/healthz", "/readyz"} {
+		routes.Handle(path, api)
+	}
+	routes.Handle("/", adminpage.New(jobs, password, handlers.Kinds()))
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.New(jobs, keys, handlers.Kinds()),
+		Handler:           routes,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

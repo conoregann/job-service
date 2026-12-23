@@ -4,9 +4,11 @@
 
 A background job service for apps with slow or unreliable work. It saves each job, runs it, retries failures and keeps the ones that need a person.
 
-> **Status: milestone 3 of 8, done.** Jobs are sent to handlers, retried when they fail and recovered after a crash. Restarts don't lose jobs. It runs locally for now. The cloud comes next. See the [roadmap](docs/roadmap.md).
+**See it running: [jobs.conor.studio](https://jobs.conor.studio).** It shows made-up sample jobs, one a minute.
 
-## How it will work
+> **Status: milestone 5 of 8, done.** It runs on Google Cloud with automatic releases, nightly backups, alerts and an admin page. A real app comes next. See the [roadmap](docs/roadmap.md).
+
+## How it works
 
 ```mermaid
 flowchart LR
@@ -42,11 +44,7 @@ curl localhost:8090/v1/jobs \
   -d '{"kind": "demo.task", "payload": {"fail_times": 1}}'
 ```
 
-See what happened:
-
-```sh
-curl localhost:8090/v1/jobs -H 'Authorization: Bearer local-dev-key'
-```
+See what happened at [localhost:8090](http://localhost:8090). Log in with `local-password` to see every client's jobs.
 
 Run the tests with `make test`. They use the same local PostgreSQL, and create and remove their own databases.
 
@@ -60,7 +58,7 @@ Run the tests with `make test`. They use the same local PostgreSQL, and create a
 
 ## Limits
 
-- It is planned for one small machine, so it won't be highly available.
+- It runs on one small machine, so it isn't highly available.
 - Handlers must cope with receiving the same job twice.
 - Nothing has been measured yet. Every target in the documents is marked as one.
 
