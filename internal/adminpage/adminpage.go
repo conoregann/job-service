@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -40,6 +41,10 @@ var templateFiles embed.FS
 
 //go:embed style.css
 var style []byte
+
+// styleURL changes with the stylesheet. Cloudflare and browsers keep it for
+// hours, so new pages would otherwise be shown with old styles.
+var styleURL = fmt.Sprintf("/style.css?v=%.4x", sha256.Sum256(style))
 
 //go:embed fonts/ibm-plex-mono.ttf
 var font []byte
