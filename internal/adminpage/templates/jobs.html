@@ -1,47 +1,40 @@
 {{define "content"}}
-{{$f := .Data.Filter}}
-<h1>Jobs</h1>
-<form class="filter" action="/jobs">
-<span><label for="status">Status</label>
-<select id="status" name="status">
-<option value="">Any</option>
-{{range statuses}}<option value="{{.}}"{{if eq . $f.Status}} selected{{end}}>{{statusWord .}}</option>
-{{end}}</select></span>
-{{if .Data.Kinds}}<span><label for="kind">Kind</label>
-<select id="kind" name="kind">
-<option value="">Any</option>
-{{range .Data.Kinds}}<option{{if eq . $f.Kind}} selected{{end}}>{{.}}</option>
-{{end}}</select></span>{{end}}
-<button>Show</button>
-</form>
+{{$page := .}}{{$f := .Data.Filter}}
+<section class="opening columns">
+<h1>Jobs<i class="square"></i></h1>
+<div>
+<nav class="tabs" aria-label="Status">{{range .Data.Statuses}}<a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}{{with .Count}} <span class="label">{{.}}</span>{{end}}</a>{{end}}</nav>
+{{if .Data.Kinds}}<nav class="tabs small" aria-label="Kind">{{range .Data.Kinds}}<a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
+</div>
+</section>
 
-{{if .Data.Jobs}}
-{{$page := .}}
+{{if .Data.Days}}
 <table class="jobs">
 <thead><tr><th scope="col">Submitted</th><th scope="col">Kind</th>{{if .Operator}}<th scope="col">Client</th>{{end}}<th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Latest error</th></tr></thead>
-<tbody>
-{{range .Data.Jobs}}<tr>
-<td class="submitted"><a href="/jobs/{{.ID}}">{{template "when" .CreatedAt}}</a> <span class="quiet">{{ago .CreatedAt $page.Now}}</span></td>
+{{range .Data.Days}}<tbody>
+<tr class="day"><th scope="rowgroup" colspan="{{if $page.Operator}}6{{else}}5{{end}}">{{.Day}}, UTC</th></tr>
+{{range .Jobs}}<tr>
+<td class="submitted"><a href="/jobs/{{.ID}}"><time datetime="{{iso .CreatedAt}}">{{.CreatedAt.UTC.Format "15:04:05"}}</time></a> <span class="label">{{ago .CreatedAt $page.Now}}</span></td>
 <td class="kind">{{.Kind}}</td>
 {{if $page.Operator}}<td class="client">{{.Client}}</td>
 {{end}}<td class="state">{{template "status" .Status}}</td>
-<td class="attempts">{{template "marks" marks .Job}} <span>{{.Attempts}} of {{.MaxAttempts}}</span></td>
-<td class="error">{{with .LastError}}{{.}}{{end}}</td>
+<td class="attempts">{{template "marks" marks .Job}} <span class="label">{{.Attempts}} of {{.MaxAttempts}}</span></td>
+<td class="error label">{{with .LastError}}{{.}}{{end}}</td>
 </tr>
 {{end}}</tbody>
-</table>
+{{end}}</table>
 <nav class="pages" aria-label="Pages">
-{{if $f.Before}}<a href="{{jobsURL $f.Status $f.Kind ""}}">Newest jobs</a>{{end}}
-{{with .Data.Older}}<a href="{{.}}">Older jobs</a>{{end}}
+{{if $f.Before}}<a class="go" href="{{jobsURL $f.Status $f.Kind ""}}">Newest jobs</a>{{end}}
+{{with .Data.Older}}<a class="go" href="{{.}}">Older jobs</a>{{end}}
 </nav>
 {{else if or $f.Status $f.Kind $f.Before}}
 <div class="empty">
-<p><strong>No {{with $f.Before}}older {{end}}{{with $f.Status}}{{if eq . "queued"}}waiting{{else}}{{.}}{{end}} {{end}}jobs</strong></p>
-<p><a href="/jobs">See all jobs</a></p>
+<h2>{{if eq $f.Status "dead"}}No {{with $f.Before}}older {{end}}jobs need a person{{else}}No {{with $f.Before}}older {{end}}{{with $f.Status}}{{if eq . "queued"}}waiting{{else}}{{.}}{{end}} {{end}}jobs{{end}}</h2>
+<p><a class="go" href="/jobs">See all jobs</a></p>
 </div>
 {{else}}
 <div class="empty">
-<p><strong>No jobs yet</strong></p>
+<h2>No jobs yet</h2>
 <p>Submit the first one with an API key:</p>
 <pre>curl https://jobs.conor.studio/v1/jobs \
   -H 'Authorization: Bearer YOUR_KEY' \

@@ -109,7 +109,7 @@ func TestVisitorsSeeSamplesOnly(t *testing.T) {
 				}
 			}
 		}
-		if body := s.get("/", session).Body.String(); !strings.Contains(body, "1 job needs a person") || !strings.Contains(body, "<strong>0</strong> succeeded") {
+		if body := s.get("/", session).Body.String(); !strings.Contains(body, "1 job needs a person") || !strings.Contains(body, `aria-label="Succeeded: 0"`) {
 			t.Error("the overview counts jobs that aren't samples")
 		}
 		if w := s.get("/jobs/"+sample, session); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "/retry") {
@@ -219,7 +219,7 @@ func TestTextIsEscaped(t *testing.T) {
 		if strings.Contains(w.Body.String(), "<script") {
 			t.Errorf("%s contains a script", path)
 		}
-		if csp := w.Header().Get("Content-Security-Policy"); !strings.HasPrefix(csp, "default-src 'none'") {
+		if csp := w.Header().Get("Content-Security-Policy"); !strings.HasPrefix(csp, "default-src 'none'") || strings.Contains(w.Body.String(), "style=") {
 			t.Errorf("%s has the policy %q", path, csp)
 		}
 	}
@@ -234,7 +234,7 @@ func TestPagesOfJobs(t *testing.T) {
 	if !strings.Contains(first, ">kind-50<") || strings.Contains(first, ">kind-00<") {
 		t.Error("the first page doesn't hold the newest 50 jobs")
 	}
-	_, rest, found := strings.Cut(first, `<a href="/jobs?before=`)
+	_, rest, found := strings.Cut(first, `href="/jobs?before=`)
 	if !found {
 		t.Fatal("no link to older jobs")
 	}
@@ -262,7 +262,7 @@ func TestEmptyStates(t *testing.T) {
 	for path, want := range map[string]string{
 		"/":                  "No jobs yet",
 		"/jobs":              "Submit the first one",
-		"/jobs?status=dead":  "No dead jobs",
+		"/jobs?status=dead":  "No jobs need a person",
 		"/jobs/not-an-id":    "This job doesn&#39;t exist or has been deleted",
 		"/jobs?before=wrong": "See all jobs",
 	} {
@@ -275,10 +275,10 @@ func TestEmptyStates(t *testing.T) {
 func TestVerdict(t *testing.T) {
 	for want, o := range map[string]job.Overview{
 		"No jobs yet":           {},
-		"Everything is running": {Succeeded: 5, Overdue: 30 * time.Second},
-		"Jobs are running late": {Queued: 5, Overdue: 2 * time.Minute},
-		"1 job needs a person":  {Dead: 1, Overdue: 2 * time.Minute},
-		"12 jobs need a person": {Dead: 12},
+		"Everything is running": {Counts: job.Counts{Succeeded: 5, Overdue: 30 * time.Second}},
+		"Jobs are running late": {Counts: job.Counts{Queued: 5, Overdue: 2 * time.Minute}},
+		"1 job needs a person":  {Counts: job.Counts{Dead: 1, Overdue: 2 * time.Minute}},
+		"12 jobs need a person": {Counts: job.Counts{Dead: 12}},
 	} {
 		if got := verdict(o).Heading; got != want {
 			t.Errorf("verdict(%+v) = %q, want %q", o, got, want)

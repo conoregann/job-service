@@ -1,11 +1,15 @@
 {{define "content"}}
-<h1>Log in</h1>
-{{if .Operator}}<p>You are already logged in.</p>{{else}}
-<p>For the operator. You don't need to log in to look at the sample jobs.</p>
-{{with .Data}}<p class="problem" role="alert">{{.}}</p>{{end}}
+<section class="opening columns">
+<h1>Log in<i class="square"></i></h1>
+<div>
+{{if .Operator}}<p class="lead">You are already logged in.</p>{{else}}
+<p class="lead">For the operator. The sample jobs are open to everyone.</p>
 <form class="login" method="post" action="/login">
-<label for="password">Password</label>
-<input id="password" name="password" type="password" autocomplete="current-password" required>
+<label class="label" for="password">Password</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required{{with .Data}} aria-invalid="true" aria-describedby="problem"{{end}}>
+{{with .Data}}<p class="problem" id="problem" role="alert">{{.}}</p>{{end}}
 <button>Log in</button>
 </form>{{end}}
+</div>
+</section>
 {{end}}

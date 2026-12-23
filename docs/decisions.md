@@ -15,6 +15,7 @@ Each entry gives the choice, the main alternative and what would change our mind
 | [9](#9-write-a-small-migration-runner) | Write a small migration runner | Accepted |
 | [10](#10-render-the-admin-page-on-the-server) | Render the admin page on the server | Accepted, build in milestone 5 |
 | 11 | How to handle the [public address](infrastructure.md#the-public-address) | **Open**, decide in milestone 4 |
+| [12](#12-make-the-pages-part-of-conorstudio) | Make the pages part of conor.studio | Accepted |
 
 ## 1. Write it in Go
 
@@ -95,3 +96,13 @@ Each entry gives the choice, the main alternative and what would change our mind
 **Why:** a few read-mostly pages and one button don't need a separate app. There is no second build, no public data API and less to secure.
 
 **Instead of:** React, which would suit a more interactive tool.
+
+## 12. Make the pages part of conor.studio
+
+**Why:** visitors arrive from conor.studio, and these pages are how most of them judge the project. Sharing its paper, type and grid makes them one body of work. The overview shows the real job lifecycle with live numbers, so the page explains the system without simplifying it. See [design](design.md).
+
+**Instead of:** a look of its own, which is what we have now. An admin layout like Studio Platform's was also considered, but three pages don't need a sidebar.
+
+**Cost:** a font file to serve, one more rule in the content security policy, new queries for the overview, and a separate layout for phones. Changes to conor.studio's look won't arrive here by themselves.
+
+**Reconsider if:** the pages become a daily tool for several people. The admin layout would then suit them better.

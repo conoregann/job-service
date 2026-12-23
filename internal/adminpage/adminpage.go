@@ -20,6 +20,7 @@ import (
 const (
 	queryTimeout = 5 * time.Second
 	pageSize     = 50
+	latestJobs   = 8
 	maxForm      = 4 << 10
 )
 
@@ -27,7 +28,9 @@ const (
 // returns sample jobs only.
 type Store interface {
 	Overview(ctx context.Context, all bool) (job.Overview, error)
+	Counts(ctx context.Context, all bool) (job.Counts, error)
 	Browse(ctx context.Context, all bool, f job.Filter, limit int) ([]job.Detail, error)
+	Recent(ctx context.Context, all bool, limit int) ([]job.Detail, error)
 	Detail(ctx context.Context, all bool, id string) (job.Detail, error)
 	Requeue(ctx context.Context, client, id string) (job.Job, error)
 }
@@ -37,6 +40,9 @@ var templateFiles embed.FS
 
 //go:embed style.css
 var style []byte
+
+//go:embed fonts/ibm-plex-mono.ttf
+var font []byte
 
 var pages = func() map[string]*template.Template {
 	base := template.Must(template.New("").Funcs(functions).ParseFS(templateFiles, "templates/layout.html"))
@@ -55,6 +61,7 @@ type admin struct {
 
 // page is what every template gets.
 type page struct {
+	Name     string // of the template
 	Title    string
 	Operator bool
 	Now      time.Time
@@ -77,6 +84,11 @@ func New(store Store, password []byte, kinds []string) http.Handler {
 		w.Header().Set("Cache-Control", "max-age=300")
 		w.Write(style)
 	})
+	mux.HandleFunc("GET /ibm-plex-mono.ttf", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "font/ttf")
+		w.Header().Set("Cache-Control", "max-age=2592000")
+		w.Write(font)
+	})
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		a.message(w, r, http.StatusNotFound, "This page doesn't exist", "Check the address, or start from the overview.")
 	})
@@ -84,7 +96,7 @@ func New(store Store, password []byte, kinds []string) http.Handler {
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cache-Control", "no-store")
@@ -96,28 +108,81 @@ func New(store Store, password []byte, kinds []string) http.Handler {
 
 func (a *admin) operator(r *http.Request) bool { return a.sessions.valid(r, time.Now()) }
 
+type overview struct {
+	job.Overview
+	Latest timeline
+}
+
 func (a *admin) overview(w http.ResponseWriter, r *http.Request) {
 	found, err := a.store.Overview(r.Context(), a.operator(r))
 	if err != nil {
 		a.unavailable(w, r, err)
 		return
 	}
-	a.render(w, r, http.StatusOK, "overview", "Overview", found)
+	latest, err := a.store.Recent(r.Context(), a.operator(r), latestJobs)
+	if err != nil {
+		a.unavailable(w, r, err)
+		return
+	}
+	a.render(w, r, http.StatusOK, "overview", "Overview", overview{found, newTimeline(latest, time.Now())})
 }
 
 type list struct {
-	Jobs   []job.Detail
-	Filter job.Filter
-	Kinds  []string
-	Older  string // address of the next page, if there is one
+	Days     []jobsOfDay
+	Filter   job.Filter
+	Statuses []tab
+	Kinds    []tab
+	Older    string // address of the next page, if there is one
+}
+
+// jobsOfDay saves repeating the date on every row.
+type jobsOfDay struct {
+	Day  string
+	Jobs []job.Detail
+}
+
+// tab is a filter that can be chosen.
+type tab struct {
+	Name, URL string
+	Count     string
+	Current   bool
+}
+
+func statusTabs(o job.Counts, f job.Filter) []tab {
+	tabs := []tab{{"All", jobsURL("", f.Kind, ""), number(o.Queued + o.Running + o.Succeeded + o.Dead), f.Status == ""}}
+	for _, s := range []struct {
+		status job.Status
+		count  int
+	}{{job.Queued, o.Queued}, {job.Running, o.Running}, {job.Succeeded, o.Succeeded}, {job.Dead, o.Dead}} {
+		tabs = append(tabs, tab{statusWord(s.status), jobsURL(s.status, f.Kind, ""), number(s.count), f.Status == s.status})
+	}
+	if f.Kind != "" { // the counts are of every kind
+		for i := range tabs {
+			tabs[i].Count = ""
+		}
+	}
+	return tabs
+}
+
+func kindTabs(kinds []string, f job.Filter) []tab {
+	tabs := []tab{{"Any kind", jobsURL(f.Status, "", ""), "", f.Kind == ""}}
+	for _, kind := range kinds {
+		tabs = append(tabs, tab{kind, jobsURL(f.Status, kind, ""), "", f.Kind == kind})
+	}
+	return tabs
 }
 
 func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	filter := job.Filter{Status: job.Status(query.Get("status")), Kind: query.Get("kind"), Before: query.Get("before")}
-	data := list{Filter: filter}
+	counts, err := a.store.Counts(r.Context(), a.operator(r))
+	if err != nil {
+		a.unavailable(w, r, err)
+		return
+	}
+	data := list{Filter: filter, Statuses: statusTabs(counts, filter)}
 	if a.operator(r) {
-		data.Kinds = a.kinds
+		data.Kinds = kindTabs(a.kinds, filter)
 	}
 	// One more than a page, to know whether there is another.
 	found, err := a.store.Browse(r.Context(), a.operator(r), filter, pageSize+1)
@@ -129,7 +194,13 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 		found = found[:pageSize]
 		data.Older = jobsURL(filter.Status, filter.Kind, found[pageSize-1].ID)
 	}
-	data.Jobs = found
+	for _, d := range found {
+		if n := len(data.Days); n == 0 || data.Days[n-1].Day != day(d.CreatedAt) {
+			data.Days = append(data.Days, jobsOfDay{Day: day(d.CreatedAt)})
+		}
+		last := &data.Days[len(data.Days)-1]
+		last.Jobs = append(last.Jobs, d)
+	}
 	a.render(w, r, http.StatusOK, "jobs", "Jobs", data)
 }
 
@@ -214,7 +285,7 @@ func (a *admin) unavailable(w http.ResponseWriter, r *http.Request, err error) {
 // render builds the whole page first, so an error can't leave half of one.
 func (a *admin) render(w http.ResponseWriter, r *http.Request, status int, name, title string, data any) {
 	var body bytes.Buffer
-	err := pages[name].ExecuteTemplate(&body, "layout", page{title, a.operator(r), time.Now(), data})
+	err := pages[name].ExecuteTemplate(&body, "layout", page{name, title, a.operator(r), time.Now(), data})
 	if err != nil {
 		slog.Error("page not rendered", "page", name, "error", err)
 		http.Error(w, "The page could not be shown.", http.StatusInternalServerError)

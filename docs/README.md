@@ -12,6 +12,7 @@ Start with the [outline](outline.md), then read [architecture](architecture.md) 
 | [Reliability](reliability.md) | What happens when something fails? |
 | [Security](security.md) | What could be attacked, and what protects it? |
 | [Admin page](admin-page.md) | What can visitors and the operator see and do? |
+| [Design](design.md) | How should the pages look, and why? |
 | [Infrastructure](infrastructure.md) | Where does it run, how is it deployed and what does it cost? |
 | [Operations](operations.md) | How do we know it is healthy, and what do we do when it isn't? |
 | [Testing](testing.md) | How do we prove each promise? |

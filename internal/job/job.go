@@ -58,7 +58,7 @@ const SamplesClient = "samples"
 type Detail struct {
 	Job
 	Client  string
-	History []Attempt // only when a single job is requested
+	History []Attempt // left out of lists
 }
 
 // Attempt is one try at a job. FinishedAt is nil while it runs.
@@ -79,11 +79,24 @@ type Filter struct {
 	Before string // a job ID
 }
 
-// Overview sums up all jobs, and the attempts started in the last 24 hours.
-type Overview struct {
+// Counts sums up all jobs as they are now.
+type Counts struct {
 	Queued, Running, Succeeded, Dead int
 	Overdue                          time.Duration // of the job that has waited longest
-	Started, StartedOnTime           int
+	Submitted                        int           // in the last 24 hours
+}
+
+// Overview adds the attempts started in the last 24 hours.
+type Overview struct {
+	Counts
+	Started, StartedOnTime int
+	Moves                  Moves
+}
+
+// Moves counts attempts by where they sent their job. ByHand counts attempts
+// that started because the operator retried a dead job.
+type Moves struct {
+	Succeeded, Retried, Lost, GaveUp, ByHand int
 }
 
 var (
