@@ -51,7 +51,7 @@ An expired claim also uses up an attempt, and its job is due again at once. Othe
 4. Return any that are left to the queue with a normal retry delay, marking the attempt `released`.
 5. Close the database connection and exit.
 
-Saving results can take up to 10 seconds more, so stopping takes at most about 40 seconds. Docker must wait longer than this before forcing a stop, so its limit will be 45 seconds. If it is forced anyway, the leases expire and recovery takes over.
+Saving results can take up to 10 seconds more, so stopping takes at most about 40 seconds. Docker must wait longer than this before forcing a stop, so its limit is 45 seconds. If it is forced anyway, the leases expire and recovery takes over.
 
 ## What happens when things fail
 
