@@ -8,13 +8,13 @@ Each entry gives the choice, the main alternative and what would change our mind
 | [2](#2-use-postgresql-as-the-queue) | Use PostgreSQL as the queue | Accepted |
 | [3](#3-run-jobs-at-least-once) | Run jobs at least once | Accepted |
 | [4](#4-call-handlers-over-http) | Call handlers over HTTP | Accepted |
-| [5](#5-use-fixed-leases) | Use fixed leases | Accepted, build in milestone 2 |
-| [6](#6-check-for-work-on-a-timer) | Check for work on a timer | Accepted, build in milestone 1 |
+| [5](#5-use-fixed-leases) | Use fixed leases | Accepted |
+| [6](#6-check-for-work-on-a-timer) | Check for work on a timer | Accepted |
 | [7](#7-one-program-on-one-machine) | One program on one machine | Accepted |
 | [8](#8-use-google-cloud) | Use Google Cloud | Accepted |
 | [9](#9-write-a-small-migration-runner) | Write a small migration runner | Accepted |
-| [10](#10-render-the-admin-page-on-the-server) | Render the admin page on the server | Accepted, build in milestone 5 |
-| 11 | How to handle the [public address](infrastructure.md#the-public-address) | **Open**, decide in milestone 4 |
+| [10](#10-render-the-admin-page-on-the-server) | Render the admin page on the server | Accepted |
+| 11 | Use IPv6 only, to avoid paying for a [public address](infrastructure.md#the-public-address) | Accepted |
 | [12](#12-make-the-pages-part-of-conorstudio) | Make the pages part of conor.studio | Accepted |
 
 ## 1. Write it in Go
