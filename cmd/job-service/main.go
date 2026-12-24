@@ -26,7 +26,7 @@ const (
 	startupTimeout  = 30 * time.Second
 	shutdownTimeout = 10 * time.Second
 
-	workerCount   = 10
+	workerCount   = 50
 	idleInterval  = 500 * time.Millisecond
 	maxUnfinished = 10_000
 )

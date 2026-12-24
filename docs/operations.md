@@ -1,6 +1,6 @@
 # Operations
 
-How to tell whether the service is healthy, and what to do when it isn't. The commands will be added in milestone 4, once there is something to run them on.
+How to tell whether the service is healthy, and what to do when it isn't.
 
 ## Measurements
 
@@ -43,7 +43,7 @@ An alert should mean "a person needs to do something". Everything else belongs o
 | **Backup late** | None for 26 hours | Backup log and storage access |
 | **Disk filling** | Over 80% used | Database size, logs and images |
 
-All but the first are in [`grafana.tf`](../infra/grafana.tf). The first is a Google Cloud uptime check in [`uptime.tf`](../infra/uptime.tf), which asks for `/readyz` from three places every minute. Their rules were checked with made-up data on 23 December 2026. **New dead job** was also caused on purpose that day: it fired 72 seconds after the job died, and Grafana sent the email 30 seconds later. The others haven't been caused for real yet.
+All but the first are in [`grafana.tf`](../infra/grafana.tf). The first is a Google Cloud uptime check in [`uptime.tf`](../infra/uptime.tf), which asks for `/readyz` from three places every minute. Their rules were checked with made-up data on 23 December 2026. **New dead job** was also caused on purpose that day: it fired 72 seconds after the job died, and Grafana sent the email 30 seconds later. **Service unreachable** was caused on 24 December 2026 by taking the address offline. It opened after 7 minutes 28 seconds and closed when the address returned. The others haven't been caused on purpose yet.
 
 An unresolved alert is repeated once a day. Grafana only sends emails to members of its organisation.
 

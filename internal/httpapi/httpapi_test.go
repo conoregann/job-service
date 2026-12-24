@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -251,5 +252,53 @@ func TestMetricsHaveNoIDs(t *testing.T) {
 	}
 	if !routes["GET /v1/jobs/{id}"] {
 		t.Errorf("routes = %v, want GET /v1/jobs/{id}", routes)
+	}
+}
+
+// slowStore answers only when it is told to, like a database that is struggling.
+type slowStore struct {
+	fakeStore
+	waiting chan struct{}
+	answer  chan struct{}
+}
+
+func (s *slowStore) Get(context.Context, string, string) (job.Job, error) {
+	s.waiting <- struct{}{}
+	<-s.answer
+	return job.Job{}, nil
+}
+
+func TestFloodIsRefused(t *testing.T) {
+	store := &slowStore{waiting: make(chan struct{}), answer: make(chan struct{})}
+	api := newAPI(store)
+	get := func(path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Authorization", "Bearer key-a")
+		w := httptest.NewRecorder()
+		api.ServeHTTP(w, r)
+		return w
+	}
+	var running sync.WaitGroup
+	for range maxInProgress {
+		running.Go(func() {
+			if w := get("/v1/jobs/1"); w.Code != http.StatusOK {
+				t.Errorf("status = %d for a request within the limit", w.Code)
+			}
+		})
+		<-store.waiting
+	}
+
+	w := get("/v1/jobs")
+	if w.Code != http.StatusServiceUnavailable || errorCode(t, w) != "overloaded" || w.Header().Get("Retry-After") == "" {
+		t.Errorf("status = %d, body %s, headers %v", w.Code, w.Body, w.Header())
+	}
+	if w := get("/readyz"); w.Code != http.StatusOK {
+		t.Errorf("health check = %d during a flood", w.Code)
+	}
+
+	close(store.answer)
+	running.Wait()
+	if w := get("/v1/jobs"); w.Code != http.StatusOK {
+		t.Errorf("status = %d after the flood", w.Code)
 	}
 }

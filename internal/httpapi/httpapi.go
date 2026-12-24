@@ -23,6 +23,9 @@ const (
 	requestTimeout = 5 * time.Second
 	maxBody        = 64 << 10
 	maxKeyLength   = 200
+
+	// More than this many requests at once would only wait for the database.
+	maxInProgress = 20
 )
 
 var (
@@ -47,11 +50,12 @@ type api struct {
 	store Store
 	keys  []Key
 	kinds []string
+	slots chan struct{} // holds one value for each request in progress
 }
 
 // New returns the API's routes. Only the given kinds of job are accepted.
 func New(store Store, keys []Key, kinds []string) http.Handler {
-	a := api{store, keys, kinds}
+	a := api{store, keys, kinds, make(chan struct{}, maxInProgress)}
 	mux := http.NewServeMux()
 	// The label is the route's pattern and never the path, which can hold an ID.
 	handle := func(route string, h http.HandlerFunc) {
@@ -80,13 +84,23 @@ func (a api) ready(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, "ready\n")
 }
 
-// withClient checks the API key, and limits how long the request can take.
+// withClient checks the API key, and limits how long the request can take and
+// how many can be in progress. Refusing the rest at once costs very little, so
+// a flood of repeated requests can't keep the service from recovering.
 func (a api) withClient(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name, ok := client(r, a.keys)
 		if !ok {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			fail(w, http.StatusUnauthorized, "unauthorized", "Send a valid API key.")
+			return
+		}
+		select {
+		case a.slots <- struct{}{}:
+			defer func() { <-a.slots }()
+		default:
+			w.Header().Set("Retry-After", "5")
+			fail(w, http.StatusServiceUnavailable, "overloaded", "Wait, then try again with the same request.")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)

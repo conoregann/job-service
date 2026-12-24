@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** the service runs on Google Cloud. Milestone 5, the admin page, is live. Milestone 6, Email to Order, is built and waiting to be turned on.
+**Now:** the service runs on Google Cloud. Email to Order has used it for real extractions since 23 December 2026. Milestone 7, load and planned failures, is under way.
 
 Work on one milestone at a time, on its own branch. A milestone is finished when its "done when" line has been **shown**, and the documents match the code.
 
@@ -73,15 +73,17 @@ The **30-day run** started on 23 December 2026, alongside milestones 5 to 7. Not
 
 - [x] Changes listed in [Email to Order](email-to-order.md)
 - [x] Repeat, lost-reply and slow-start tests
-- [ ] Enable it on the hosted demo
+- [x] Enable it on the hosted demo
+- [ ] See a job wake the hosted demo. So far a slow start has only been tested locally
 
 **Done when:** a repeated job creates only one extraction, even after a slow start.
 
 ## 7. Load and planned failures
 
-- [ ] Load test on the cloud machine
-- [ ] Each failure in [testing](testing.md#planned-failures)
-- [ ] Fix the first bottleneck, then measure again
+- [x] Load test on the cloud machine
+- [x] Each failure in [testing](testing.md#planned-failures)
+- [x] Survive a flood of repeated requests, and slow jobs that hold every worker
+- [ ] Measure again on the server, and repeat the database stop
 
 **Done when:** dated results are recorded, including any that miss the target.
 

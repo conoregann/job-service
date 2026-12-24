@@ -335,7 +335,7 @@ func TestMetrics(t *testing.T) {
 		`jobs_current{status="running"} 0`,
 		`jobs_overdue_oldest_seconds 0`,
 		`workers_busy 0`,
-		`workers_total 10`,
+		`workers_total 50`,
 	} {
 		if !strings.Contains(body, want+"\n") {
 			t.Errorf("missing %s", want)

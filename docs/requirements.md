@@ -42,7 +42,7 @@ This service takes responsibility for that work. Once it accepts a job, the job 
 | Q5 | Service restored on a new machine within 1 hour | Timed restore |
 | Q6 | No cloud charges in normal use, except possibly the [public address](infrastructure.md#the-public-address) | Monthly billing check |
 
-All of these are **targets**. None has been measured yet.
+All of these are **targets**. Q5 was met on 23 December 2026: a restore to an empty server took 5 minutes 44 seconds. Q2 is being [tested](testing.md#results). The others need the 30-day run.
 
 ## What it won't do
 

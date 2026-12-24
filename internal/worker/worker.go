@@ -41,8 +41,9 @@ type Store interface {
 // Handler does the work of one job.
 type Handler func(context.Context, job.Job) job.Result
 
-// Run starts count workers and the recovery loop. Idle workers look for a job
-// every interval. When ctx is cancelled, workers claim nothing more and have
+// Run starts count workers and the recovery loop. Workers take turns to look
+// for a job, every interval, so that having many of them costs nothing while
+// they are idle. When ctx is cancelled, workers claim nothing more and have
 // stopTimeout to finish. Jobs still running then go back to the queue.
 func Run(ctx context.Context, store Store, handle Handler, count int, interval time.Duration) {
 	handleCtx, cancelHandle := outlive(ctx, stopTimeout)
@@ -51,9 +52,10 @@ func Run(ctx context.Context, store Store, handle Handler, count int, interval t
 	defer cancelSave()
 
 	workersTotal.Set(float64(count))
+	turn := make(chan struct{}, 1)
 	var running sync.WaitGroup
 	for range count {
-		running.Go(func() { loop(ctx, handleCtx, saveCtx, store, handle, interval) })
+		running.Go(func() { loop(ctx, handleCtx, saveCtx, store, handle, interval, turn) })
 	}
 	running.Go(func() { recoverLoop(ctx, store) })
 	running.Wait()
@@ -69,7 +71,26 @@ func outlive(ctx context.Context, d time.Duration) (context.Context, context.Can
 	return later, cancel
 }
 
-func loop(ctx, handleCtx, saveCtx context.Context, store Store, handle Handler, interval time.Duration) {
+func loop(ctx, handleCtx, saveCtx context.Context, store Store, handle Handler, interval time.Duration, turn chan struct{}) {
+	for {
+		select {
+		case turn <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+		claimed, leaseCtx, cancel := next(ctx, saveCtx, store, interval)
+		<-turn
+		if cancel == nil {
+			return
+		}
+		work(handleCtx, leaseCtx, store, handle, claimed)
+		cancel()
+	}
+}
+
+// next waits for a job and claims it. The returned context ends before the
+// lease does. When ctx is cancelled first, cancel is nil.
+func next(ctx, saveCtx context.Context, store Store, interval time.Duration) (claimed job.Job, leaseCtx context.Context, cancel context.CancelFunc) {
 	errorDelay := interval
 	for ctx.Err() == nil {
 		// This starts before the claim, so it always ends before the lease does.
@@ -77,20 +98,20 @@ func loop(ctx, handleCtx, saveCtx context.Context, store Store, handle Handler, 
 		// Not cancelled with ctx. The database could have saved the claim
 		// already, and the job would then wait for its lease to end.
 		claimed, err := claim(leaseCtx, store)
-		switch {
-		case err == nil:
-			errorDelay = interval
-			work(handleCtx, leaseCtx, store, handle, claimed)
-		case errors.Is(err, job.ErrNoneDue):
-			errorDelay = interval
-			wait(ctx, interval)
-		default:
-			slog.Error("claim failed", "error", err)
-			wait(ctx, errorDelay)
-			errorDelay = min(errorDelay*2, maxErrorDelay)
+		if err == nil {
+			return claimed, leaseCtx, cancel
 		}
 		cancel()
+		if errors.Is(err, job.ErrNoneDue) {
+			errorDelay = interval
+			wait(ctx, interval)
+			continue
+		}
+		slog.Error("claim failed", "error", err)
+		wait(ctx, errorDelay)
+		errorDelay = min(errorDelay*2, maxErrorDelay)
 	}
+	return job.Job{}, nil, nil
 }
 
 func claim(ctx context.Context, store Store) (job.Job, error) {

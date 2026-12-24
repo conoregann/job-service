@@ -279,3 +279,28 @@ func TestErrorsSlowDownClaims(t *testing.T) {
 		}
 	})
 }
+
+func TestOneIdleWorkerLooksForJobs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Five jobs arrive together, and each keeps its worker busy to the end.
+		store := &fakeStore{finished: map[string]job.Result{}}
+		for _, id := range []string{"1", "2", "3", "4", "5"} {
+			store.claims = append(store.claims, job.Job{ID: id})
+		}
+		handle := func(ctx context.Context, _ job.Job) job.Result {
+			wait(ctx, 10*time.Second)
+			return job.Result{HTTPStatus: 200}
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 9900*time.Millisecond)
+		defer cancel()
+		started := time.Now()
+		Run(ctx, store, handle, 50, 500*time.Millisecond)
+
+		if len(store.finished) != 5 || store.claimed[4].Sub(started) != 0 {
+			t.Errorf("%d of 5 jobs ran, the last after %v; want all at once", len(store.finished), store.claimed[4].Sub(started))
+		}
+		if idle := len(store.claimed) - 5; idle != 20 {
+			t.Errorf("idle workers looked %d times in 10 seconds, want 20", idle)
+		}
+	})
+}

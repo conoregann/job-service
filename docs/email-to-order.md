@@ -2,7 +2,7 @@
 
 [Email to Order](https://github.com/conoregann/email-to-order) turns a customer's email into a draft order. It used to call Gemini while the user waited. It can now hand that work to the job service.
 
-**Status on 23 December 2026:** built and tested locally in both projects. Not yet turned on for the hosted demo.
+**Status:** live on the hosted demo since 23 December 2026.
 
 ## What changes for the user
 
@@ -107,6 +107,8 @@ Both projects running together, with a fake Gemini, on 23 December 2026:
 | App killed during extraction, then restarted | Succeeded on the fourth attempt, after about a minute. Attempts 2 and 3 got `409` until the abandoned one expired |
 
 Each left one set of order lines. The slow starts called Gemini once. The killed app called it twice, because its first answer was lost.
+
+On the hosted demo that day, a real extraction with Gemini finished 3 seconds after its job was submitted, on the first attempt. Sending the same request again created no second job, and a second job for the same request changed nothing. Two tries to catch the demo asleep failed, because something had kept it awake, so waking it is **not yet shown live**.
 
 ## Turning it on
 
