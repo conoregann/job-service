@@ -113,4 +113,6 @@ Everything is under `internal/` because this is a service and not a library.
 | 100 times | Shared processor and disk writes on the small machine | Larger machine, then move PostgreSQL off it |
 | Beyond that | Contention and table clean-up in one busy queue table | Claim in batches, split the table, or adopt a dedicated queue |
 
-These are predictions. Milestone 7 tests the first two.
+These were predictions. [Tests on the server](testing.md#on-the-server-24-december-2026) found that the processor comes first for short jobs: the free machine may use only a quarter of one processor for long. Busy workers come first for slow jobs, which is why there are now 50 workers.
+
+Workers take turns to look for a job, so idle ones cost nothing.

@@ -62,6 +62,7 @@ Saving results can take up to 10 seconds more, so stopping takes at most about 4
 | Worker freezes, then wakes | Its result is rejected | Nothing | M2 |
 | Result can't be saved | Worker keeps trying until its lease ends | Possible repeat | M7 |
 | Database stops | Submissions get `503`. Workers pause and reconnect, waiting up to 10 s between tries | Client must resubmit | M7 |
+| Clients repeat too quickly | Only 20 requests run at once. The rest get `503` straight away, so the service can recover | Client must wait, then resubmit | M7 |
 | Handler is down | Retries, then dead | Delay, then an alert | M2, M7 |
 | Job always fails | Dead after 8 attempts, or at once for a permanent error | Shown as failed | M2, M7 |
 | Many jobs arrive together | They wait in the queue. New ones are refused above the limit | Delay, then `429` | M7 |

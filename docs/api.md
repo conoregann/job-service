@@ -36,8 +36,9 @@ Content-Type: application/json
 | `413` | Body larger than 64 KB |
 | `429` | The client has about 10,000 unfinished jobs. Wait and try again. Repeats of saved jobs still get `200` |
 | `503` | The database is unavailable. **Nothing was saved, or the reply was lost.** Send the same request again |
+| `503`, code `overloaded` | More than 20 requests are in progress. Wait for `Retry-After` seconds, then send the same request again |
 
-If a client gets no reply, it should repeat the request with the **same key**. That is the reason for having one.
+If a client gets no reply, it should repeat the request with the **same key**. That is the reason for having one. It should wait longer after each failure, with some randomness, so that many clients don't return together.
 
 ### Job
 

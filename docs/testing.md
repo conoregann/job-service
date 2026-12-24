@@ -57,8 +57,8 @@ The same handler powers the public samples and load tests, so neither uses paid 
 
 **Question:** what sustained rate can this machine handle while 99% of jobs start within five seconds?
 
-1. Use a separate database, or remove the test jobs afterwards.
-2. Run the load generator on another machine, so it doesn't compete for the processor.
+1. Use a separate copy of the service, with its own database. On the server, [`load-target.sh`](../deploy/load-target.sh) starts and removes one.
+2. Run the load generator, [`cmd/load-test`](../cmd/load-test/main.go), on another machine if the connection is steady. The runs on the server used the server itself, because the connection from outside kept dropping. The generator took about 1% of the processor. It keeps sending at the chosen rate even when replies are slow, and prints the ID of every accepted job.
 3. Raise the rate in steps, holding each for at least 10 minutes.
 4. Stop at the first step that misses the target. The previous step is the result.
 5. Repeat it three times, and report the middle result.
@@ -83,4 +83,75 @@ For each one: write down what should happen, cause the failure under steady load
 
 ## Results
 
-None yet. Add dated results here, including ones that miss the target.
+### On the server, 24 December 2026
+
+The free `e2-micro` machine with PostgreSQL 18, version `149a5df`, 10 workers. A separate copy of the service was tested beside the real one. Each job's handler takes 0.4 seconds, and each step lasted 10 minutes.
+
+**Result: 18 jobs a second,** in three runs out of three.
+
+| Jobs a second | Runs | Start delay 50% / 99% / longest | Started within 5 s | Processor |
+|---|---|---|---|---|
+| 12 | 1 | 0.05 / 0.11 / 0.16 s | 100% | 12% |
+| 15 | 1 | 0.05 / 0.10 / 0.18 s | 100% | 13% |
+| **18** | 3 | 0.05 / 0.13 / 0.24 s | **100%** in every run | 14–15% |
+| 20, first run | 1 | 0.06 / 2.9 / 3.0 s | 100%, but slowing at the end | 17% |
+| 20, second run | 1 | 13 / 33 / 33 s | **16%** | 26% |
+| 22 | 1 | 60 / 106 / 106 s | **1%** | 28% |
+
+No job was lost in any run. The limit was the processor. This machine may use [a quarter of one processor on average](https://docs.cloud.google.com/compute/docs/general-purpose-machines), which shows here as 12.5% of two. It can go faster for a while, then it is slowed down. The first run at 20 lasted 7 minutes before that happened, which is why short tests are misleading here.
+
+**Planned failures**
+
+| Failure | Result | As expected? |
+|---|---|---|
+| Kill the service, at 10 jobs a second | 4 jobs were running. All ran again within 153 seconds. 600 accepted, 0 lost | Yes |
+| 9 jobs that take 60 seconds | Other jobs all started within 0.5 seconds | Yes |
+| 10 jobs that take 60 seconds | **No** other job started within 5 seconds, and the longest wait was 59 seconds | Yes |
+| 100 jobs that always fail, beside 2 good jobs a second | Each was dead after exactly eight attempts, 12 to 19 minutes after it was submitted. All 1,800 good jobs started within 0.5 seconds | Yes |
+| Public address offline for 8 minutes | The alert opened after 7 minutes 28 seconds, and closed after the address returned | Yes |
+| Stop PostgreSQL for 60 seconds | **The server was overloaded for 47 minutes, including the real service.** See below | **No** |
+
+**What went wrong.** The database was down for nearly two minutes, because the machine was slow to start it. The load generator repeated every refused job once a second, and each request waited up to 5 seconds for the database before failing. Over 21,000 failed. When the database returned, those requests kept the processor busy, memory ran short, and the machine spent its time swapping. It recovered after the test was stopped by hand and the metrics program restarted.
+
+The real service lost no accepted job. From 17:22 to 18:09 UTC, 3 jobs started more than 5 seconds late, about 20 sample jobs weren't submitted, and pages were at times unavailable. These minutes are a planned test, so they don't count towards the 30-day target.
+
+**What changed because of it**
+
+| Change | Before | After |
+|---|---|---|
+| At most 20 requests in progress. The rest are refused at once | A request during a frozen database took 5 seconds to fail | Under 1 millisecond |
+| 50 workers | 10 slow jobs blocked everything | It takes 50 |
+| Workers take turns to look for jobs | 0.14 s of processor time every 10 idle seconds | 0.02 s, even with 50 workers |
+| Connections to handlers are reused | 1.5 s of processor time for 300 jobs, with the database | 1.3 s |
+| The load generator waits longer after each failure | Once a second | Up to 30 seconds |
+
+The times are from a laptop with PostgreSQL 15. **The server hasn't been measured again yet.**
+
+### On a laptop, 23 December 2026
+
+An Apple laptop with PostgreSQL 18 in Docker, commit `ba3100c`, 10 workers. The handler takes 0.4 seconds unless stated. These runs are short, to try the method before using the server.
+
+**Rate**
+
+| Workers | Jobs a second | Run | Start delay 50% / 95% / 99% | Started within 5 s |
+|---|---|---|---|---|
+| 10 | 20 | 20 s | 0.06 / 0.19 / 0.30 s | 100% |
+| 10 | 30 | 20 s | 2.3 / 4.5 / 4.7 s, **still growing** | 100%, but only 24.4 started each second |
+| 50 | 100 | 20 s | 0.34 / 0.97 / 1.0 s | 100% |
+
+The first limit is the number of workers. Each one waits for its handler, so 10 workers can start at most 25 jobs a second that take 0.4 seconds.
+
+**Planned failures**
+
+| Failure | Result | As expected? |
+|---|---|---|
+| Kill the service, at 15 jobs a second | 6 jobs were running. All ran again within 151 seconds. 900 accepted, 0 lost | Yes |
+| Stop PostgreSQL for about 60 seconds | Submissions got `503`. Work resumed 6 seconds after it returned, without a restart. 1,000 accepted, 0 lost | Yes |
+| 100 jobs that always fail, beside 2 good jobs a second | Each was dead after exactly eight attempts, 11 to 19 minutes after it was submitted. All 1,800 good jobs started within 5 seconds and succeeded | Yes |
+| 9 jobs that take 60 seconds | Other jobs all started within 0.5 seconds | Yes |
+| 10 jobs that take 60 seconds | Every worker was busy, and **no** other job started within 5 seconds | Yes |
+| Fill the disk | Submissions got `503`, or were saved while a little space was left. Work resumed by itself once space was freed. 600 accepted, 0 lost | Yes |
+
+No job was saved twice in any of them. The 6 jobs that were running when the service was killed did run twice, as [promised](reliability.md#the-promise).
+
+During the always-failing test, building a Docker image on the same laptop stalled the database for a few seconds. Ten submissions got `503` and were accepted when repeated, and 3 attempts were recovered after their claims expired.

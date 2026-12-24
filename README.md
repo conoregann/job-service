@@ -57,7 +57,7 @@ Watch it at [localhost:8090](http://localhost:8090). Log in with `local-password
 - **Jobs run at least once.** After a crash, nobody can be sure whether the work finished, so handlers must recognise repeats.
 - **Claims expire.** A crashed worker can't hold a job forever, and a late result from an old worker is rejected.
 
-It runs on one small machine, so it isn't highly available. Its speed under load hasn't been measured on that machine yet.
+It runs on one small machine, so it isn't highly available. That machine [sustains 18 short jobs a second](docs/testing.md#on-the-server-24-december-2026), started within a quarter of a second.
 
 ## Learn more
 

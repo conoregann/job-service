@@ -27,6 +27,9 @@ import (
 const (
 	maxRetryAfter = time.Hour
 	maxError      = 500 // characters
+
+	// Go keeps only two by default, so busy workers would keep reconnecting.
+	maxIdleConns = 100
 )
 
 type target struct {
@@ -58,6 +61,9 @@ func New(config string) (*Caller, error) {
 	}
 	// A redirect could lead to an address that isn't in the configuration.
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = maxIdleConns
+	client.Transport = transport
 	return &Caller{targets, client}, nil
 }
 

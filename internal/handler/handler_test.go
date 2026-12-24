@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -137,5 +140,35 @@ func TestConfig(t *testing.T) {
 		} else if strings.Contains(err.Error(), "my-secret") {
 			t.Errorf("error repeats the secret: %v", err)
 		}
+	}
+}
+
+func TestConnectionsAreReused(t *testing.T) {
+	const workers = 20
+	var opened atomic.Int32
+	var arrived sync.WaitGroup
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		// Every worker must have its own connection before any can finish.
+		arrived.Done()
+		arrived.Wait()
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			opened.Add(1)
+		}
+	}
+	server.Start()
+	defer server.Close()
+	caller := newCaller(t, server.URL)
+	for range 5 {
+		arrived.Add(workers)
+		var calls sync.WaitGroup
+		for range workers {
+			calls.Go(func() { caller.Call(t.Context(), testJob) })
+		}
+		calls.Wait()
+	}
+	if got := opened.Load(); got > workers+5 {
+		t.Errorf("%d connections for %d workers", got, workers)
 	}
 }
